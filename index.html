@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#0b0b0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TotoFlix">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>TotoFlix</title>
+<style>
+:root{
+  --bg:#0b0b0f; --bg2:#14141b; --card:#1b1b24; --line:#2a2a36;
+  --fg:#f2f2f5; --dim:#9a9aa8; --accent:#e50914; --ok:#3ddc84;
+  --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  overflow-x:hidden;overscroll-behavior-y:none}
+body{padding-bottom:calc(64px + var(--safe-b))}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer}
+.hide{display:none!important}
+
+/* ---------- topo ---------- */
+header{position:sticky;top:0;z-index:40;padding:calc(10px + var(--safe-t)) 14px 10px;
+  background:linear-gradient(180deg,rgba(11,11,15,.96),rgba(11,11,15,.72) 70%,transparent);
+  display:flex;align-items:center;gap:10px}
+.brand{font-weight:800;letter-spacing:.5px;font-size:20px;color:var(--accent)}
+.brand span{color:var(--fg)}
+header .sp{flex:1}
+.iconbtn{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-size:17px;
+  background:#ffffff14}
+.iconbtn:active{background:#ffffff26}
+
+/* ---------- abas ---------- */
+nav{position:fixed;bottom:0;left:0;right:0;z-index:50;display:flex;
+  padding-bottom:var(--safe-b);background:#101017f2;border-top:1px solid var(--line);
+  backdrop-filter:blur(12px)}
+nav button{flex:1;padding:9px 0 7px;font-size:10px;color:var(--dim);display:grid;gap:3px;justify-items:center}
+nav button i{font-size:19px;font-style:normal;line-height:1}
+nav button.on{color:var(--fg)}
+nav button.on i{transform:translateY(-1px)}
+
+/* ---------- telas ---------- */
+main{padding:0 0 10px}
+.screen{display:none}
+.screen.on{display:block}
+h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
+.sub{font-size:12px;color:var(--dim);margin:0 14px 10px}
+
+/* faixas horizontais */
+.row{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;
+  padding:0 14px 6px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+.row>*{scroll-snap-align:start;flex:0 0 auto}
+
+/* cartão de pôster */
+.card{width:118px;min-width:0}
+.card .art{width:118px;height:177px;border-radius:9px;background:var(--card) center/cover no-repeat;
+  position:relative;overflow:hidden;display:grid;place-items:center}
+.card .art.wide{width:100%;height:98px}
+.card .art em{font-style:normal;font-size:26px;opacity:.25}
+.card .t{font-size:12px;margin-top:6px;line-height:1.25;min-width:0;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .y{font-size:11px;color:var(--dim)}
+.bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:#ffffff2e}
+.bar i{display:block;height:100%;background:var(--accent)}
+.badge{position:absolute;top:6px;left:6px;background:#000000a6;border-radius:5px;
+  font-size:10px;padding:2px 5px;letter-spacing:.3px}
+
+/* grade */
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:0 14px}
+.grid .card,.grid .card .art{width:100%}
+.grid .card .art{height:auto;aspect-ratio:2/3}
+@media(min-width:620px){.grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+
+/* destaque da home */
+.hero{margin:4px 14px 2px;border-radius:14px;overflow:hidden;position:relative;
+  aspect-ratio:16/10;background:var(--card) center/cover no-repeat;display:flex;align-items:flex-end}
+.hero .gr{position:absolute;inset:0;background:linear-gradient(0deg,#0b0b0fee 8%,#0b0b0f44 55%,transparent)}
+.hero .in{position:relative;padding:14px;width:100%}
+.hero h1{font-size:20px;margin:0 0 2px;text-shadow:0 2px 12px #000}
+.hero p{margin:0 0 10px;font-size:12px;color:#d9d9e2}
+.play{display:inline-flex;align-items:center;gap:7px;background:var(--fg);color:#111;
+  font-weight:700;font-size:14px;padding:9px 16px;border-radius:8px}
+
+/* lista de episódios / faixas */
+.item{display:flex;gap:11px;align-items:center;padding:9px 14px;min-width:0}
+.item .th{width:104px;height:59px;border-radius:7px;flex:0 0 auto;
+  background:var(--card) center/cover no-repeat}
+.item .tx{min-width:0;flex:1}
+.item .tx b{display:block;font-size:13px;font-weight:600;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.item .tx small{color:var(--dim);font-size:11px}
+
+/* detalhe */
+#detalhe .top{position:relative;aspect-ratio:16/9;background:var(--card) center/cover no-repeat}
+#detalhe .top .gr{position:absolute;inset:0;background:linear-gradient(0deg,#0b0b0f,transparent 70%)}
+#detalhe .meta{padding:0 14px}
+#detalhe h1{font-size:20px;margin:-14px 0 4px;position:relative}
+.chips{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}
+.chip{background:#ffffff14;border-radius:999px;padding:5px 11px;font-size:12px}
+.chip.on{background:var(--fg);color:#111;font-weight:600}
+.bigplay{width:100%;margin:12px 0 4px;background:var(--fg);color:#111;font-weight:700;
+  padding:13px;border-radius:9px;font-size:15px}
+.ghost{width:100%;margin:8px 0;background:#ffffff14;padding:11px;border-radius:9px;font-size:14px}
+
+/* player */
+#player{position:fixed;inset:0;z-index:100;background:#000;display:none}
+#player.on{display:block}
+#player video{width:100%;height:100%;background:#000}
+#player .close{position:absolute;top:calc(8px + var(--safe-t));left:8px;z-index:3;
+  background:#000000a6;width:40px;height:40px;border-radius:50%;font-size:20px}
+#player .tracks{position:absolute;top:calc(8px + var(--safe-t));right:8px;z-index:3;
+  background:#000000a6;border-radius:9px;padding:6px 9px;font-size:12px;display:grid;gap:6px}
+#player select{background:#1b1b24;border:1px solid var(--line);border-radius:6px;padding:4px 6px;font-size:12px}
+
+/* ajustes / vazio */
+.field{padding:0 14px;margin:14px 0}
+.field label{display:block;font-size:12px;color:var(--dim);margin-bottom:5px}
+.field input{width:100%;background:var(--bg2);border:1px solid var(--line);
+  border-radius:9px;padding:11px;font-size:14px}
+.btn{display:block;width:100%;background:var(--accent);color:#fff;font-weight:700;
+  padding:13px;border-radius:9px;font-size:15px}
+.empty{padding:40px 24px;text-align:center;color:var(--dim);font-size:14px;line-height:1.6}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(78px + var(--safe-b));
+  background:#000000e0;border:1px solid var(--line);border-radius:999px;padding:9px 16px;
+  font-size:13px;z-index:90;max-width:88vw;text-align:center}
+.spin{width:22px;height:22px;border:2px solid #ffffff30;border-top-color:var(--fg);
+  border-radius:50%;animation:sp .8s linear infinite;margin:30px auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+.note{font-size:12px;color:var(--dim);padding:0 14px;line-height:1.5}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">TOTO<span>FLIX</span></div>
+  <div class="sp"></div>
+  <button class="iconbtn" id="btBusca" aria-label="Buscar">⌕</button>
+  <button class="iconbtn" id="btSync" aria-label="Atualizar biblioteca">⟳</button>
+  <button class="iconbtn" id="btCfg" aria-label="Ajustes">⚙</button>
+</header>
+
+<main>
+  <!-- INÍCIO -->
+  <section class="screen on" id="inicio"></section>
+
+  <!-- FILMES -->
+  <section class="screen" id="filmes"></section>
+
+  <!-- SÉRIES -->
+  <section class="screen" id="series"></section>
+
+  <!-- GÊNEROS -->
+  <section class="screen" id="generos"></section>
+
+  <!-- BUSCA -->
+  <section class="screen" id="busca">
+    <div class="field">
+      <input id="q" placeholder="Buscar na biblioteca" autocomplete="off">
+    </div>
+    <div id="qres"></div>
+  </section>
+
+  <!-- DETALHE -->
+  <section class="screen" id="detalhe"></section>
+
+  <!-- AJUSTES -->
+  <section class="screen" id="cfg">
+    <h2 class="sec">Ajustes</h2>
+    <div class="field">
+      <label>ID da pasta do Drive</label>
+      <input id="inFolder" placeholder="1Gzn..." autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field">
+      <label>Chave da API do Google</label>
+      <input id="inKey" placeholder="AIza..." autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field"><button class="btn" id="btSalvar">Salvar e carregar</button></div>
+    <div class="field"><button class="ghost" id="btUpd">Procurar atualização do app</button></div>
+    <div class="field"><button class="ghost" id="btInstalar">Instalar na tela de início</button></div>
+    <div class="field"><button class="ghost" id="btLimpar">Limpar catálogo guardado</button></div>
+    <p class="note">Versão <b id="ver"></b> · a chave e o ID ficam só neste aparelho.</p>
+    <p class="note" style="margin-top:10px">Formatos que tocam: <b>MP4 com vídeo H.264 e áudio AAC</b>.
+      MKV não toca em navegador nenhum; AC3, EAC3 e DTS não tocam no iPhone.</p>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="inicio" class="on"><i>⌂</i>Início</button>
+  <button data-tab="filmes"><i>▦</i>Filmes</button>
+  <button data-tab="series"><i>☰</i>Séries</button>
+  <button data-tab="generos"><i>❖</i>Gêneros</button>
+</nav>
+
+<div id="player">
+  <button class="close" id="btFechar">✕</button>
+  <div class="tracks hide" id="trk"></div>
+  <video id="vid" controls playsinline preload="metadata"></video>
+</div>
+
+<script>
+/* ===================================================================
+   TotoFlix — PWA pessoal que assiste aos filmes de uma pasta do Drive.
+   Mesma arquitetura do TotoMusic:
+     · pasta pública (leitor) + chave de API, ambas em localStorage
+     · stream por files/<id>?alt=media&key=<chave>, que aceita Range
+     · MÍNIMO de pedidos ao Drive: listar a pasta e tocar o vídeo.
+       Nada de baixar pedaço de arquivo para ler metadado — foi isso que
+       fez o Google bloquear a rede por IP no TotoMusic.
+     · pôster pela miniatura pública, usada direto no CSS/img, sem download
+     · o service worker NÃO intercepta mídia (o Safari não refaz essa
+       requisição dentro do worker)
+
+   Modelo de organização (a pasta é a unidade, nunca agrupamento
+   automático por metadado da internet):
+     TotoFlix/<Categoria>/<Título>/arquivo.mp4          → filme
+     TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
+     Vídeo solto em qualquer nível vira um título próprio.
+   =================================================================== */
+const VERSION = 'v1.0.0';
+const API = 'https://www.googleapis.com/drive/v3/files';
+const THUMB = id => 'https://drive.google.com/thumbnail?id=' + id + '&sz=w780';
+const VIDEXT = ['mp4','m4v','mov','webm','mkv','avi','ts','m2ts','wmv','flv'];
+const SUBEXT = ['vtt','srt'];
+const OK_PLAY = ['mp4','m4v','mov','webm'];
+const ART_NAMES = ['capa','cover','poster','folder','front','backdrop','fanart','album','artwork'];
+
+const LS = {
+  key:   'tf.key',
+  folder:'tf.folder',
+  cat:   'tf.catalog',
+  prog:  'tf.progress',
+  gen:   'tf.genres'
+};
+const store = {
+  get(k,d){ try{ const v = localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } },
+  set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} },
+  raw(k,d){ try{ return localStorage.getItem(k) || d; }catch(e){ return d; } },
+  setRaw(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+};
+
+let KEY     = store.raw(LS.key,'');
+let FOLDER  = store.raw(LS.folder,'');
+let catalog = store.get(LS.cat,null);          // {titles:[...], builtAt}
+let progress= store.get(LS.prog,{});           // {videoId:{t,d,at}}
+let genres  = store.get(LS.gen,{});            // {titleId:'Ação'}
+let current = null;                            // título aberto no detalhe
+
+/* ---------------- utilidades ---------------- */
+const $  = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ext = n => { const m = /\.([a-z0-9]+)$/i.exec(n||''); return m ? m[1].toLowerCase() : ''; };
+const isVideo = f => (f.mimeType||'').startsWith('video/') || VIDEXT.includes(ext(f.name));
+const isImage = f => (f.mimeType||'').startsWith('image/');
+const isSub   = f => SUBEXT.includes(ext(f.name));
+const isFolder= f => f.mimeType === 'application/vnd.google-apps.folder';
+const playable= f => OK_PLAY.includes(ext(f.name));
+
+function toast(msg,ms){
+  const d = document.createElement('div');
+  d.className = 'toast'; d.textContent = msg; document.body.appendChild(d);
+  setTimeout(()=>d.remove(), ms||2600);
+}
+function hhmm(s){
+  s = Math.max(0, Math.round(s||0));
+  const h = Math.floor(s/3600), m = Math.floor(s%3600/60);
+  return h ? h+'h'+String(m).padStart(2,'0') : m+' min';
+}
+
+/* Limpa nome cru de release — SÓ para exibição. O Drive nunca é alterado. */
+const LIXO = /\b(1080p|2160p|720p|480p|4k|web[\s._-]?dl|webrip|web|bluray|blu[\s._-]?ray|bdrip|brrip|hdrip|dvdrip|remux|hdtv|x264|x265|h\s?264|h\s?265|hevc|avc|aac|ac3|eac3|dts|ddp?5[\s._-]?1|5[\s._-]?1|7[\s._-]?1|2[\s._-]?0|dual|dublado|legendado|leg|nacional|multi|audio|10bits?|hdr10?|sdr|proper|repack|extended|unrated|imax|amzn|nf|dsnp|hmax|atvp|max|itunes|yts|rarbg|torrent)\b/gi;
+function limpar(raw){
+  let s = String(raw||'').replace(/\.[a-z0-9]{2,4}$/i,'');          // extensão
+  s = s.replace(/[._]+/g,' ');                                      // pontos de release
+  let ano = '';
+  const my = s.match(/\b(19\d{2}|20\d{2})\b/);
+  if (my) ano = my[1];
+  s = s.replace(LIXO,' ');
+  s = s.replace(/\b(19\d{2}|20\d{2})\b/g,' ');
+  s = s.replace(/[\[\(\{][^\]\)\}]*[\]\)\}]/g,' ');                 // sobras em parênteses
+  s = s.replace(/\s*[-–|]\s*$/,'').replace(/\s{2,}/g,' ').trim();
+  s = s.replace(/^[-–|\s]+/,'').trim();
+  if (!s) s = String(raw||'').replace(/\.[a-z0-9]{2,4}$/i,'');
+  return { nome:s, ano:ano };
+}
+/* Temporada/episódio pelo nome, só para rotular a lista. */
+function sxe(n){
+  const m = /\bS(\d{1,2})[\s._-]?E(\d{1,3})\b/i.exec(n||'') ||
+            /\b(\d{1,2})x(\d{1,3})\b/.exec(n||'');
+  return m ? { s:+m[1], e:+m[2] } : null;
+}
+function numTemporada(n){
+  const m = /(?:temporada|season|temp|s)\s*0*(\d{1,2})/i.exec(n||'');
+  return m ? +m[1] : null;
+}
+
+/* ---------------- Drive ---------------- */
+async function listar(folderId){
+  const out = [];
+  let token = '';
+  do {
+    const q = "'" + folderId + "' in parents and trashed=false";
+    const url = API
+      + '?q=' + encodeURIComponent(q)
+      + '&key=' + encodeURIComponent(KEY)
+      + '&fields=' + encodeURIComponent('nextPageToken,files(id,name,mimeType,size,createdTime)')
+      + '&pageSize=1000&orderBy=' + encodeURIComponent('folder,name_natural')
+      + '&supportsAllDrives=true&includeItemsFromAllDrives=true'
+      + (token ? '&pageToken=' + encodeURIComponent(token) : '');
+    const r = await fetch(url);
+    if (!r.ok) {
+      let detalhe = '';
+      try { detalhe = (await r.json()).error.message; } catch(e){}
+      throw new Error('Drive ' + r.status + (detalhe ? ' — ' + detalhe : ''));
+    }
+    const j = await r.json();
+    (j.files||[]).forEach(f => out.push(f));
+    token = j.nextPageToken || '';
+  } while (token);
+  return out;
+}
+
+/* Varre a árvore até 4 níveis. Um pedido por pasta, nada além. */
+async function varrer(folderId, nome, nivel, acc){
+  const filhos = await listar(folderId);
+  const no = {
+    id: folderId, nome: nome,
+    arquivos: filhos.filter(f => !isFolder(f)),
+    pastas: []
+  };
+  acc.pedidos++;
+  if (nivel < 4) {
+    for (const d of filhos.filter(isFolder)) {
+      no.pastas.push(await varrer(d.id, d.name, nivel+1, acc));
+    }
+  }
+  return no;
+}
+
+/* ---------------- catálogo ---------------- */
+/* Monta títulos a partir da árvore. Nenhum agrupamento por metadado:
+   cada título é uma pasta do Drive (ou um vídeo solto). */
+function montar(raiz){
+  const titulos = [];
+
+  function arteDe(no, video){
+    const imgs = no.arquivos.filter(isImage);
+    if (!imgs.length) return null;
+    const nomeVideo = video ? (video.name || video.arquivo || '') : '';
+    if (nomeVideo) {
+      const base = nomeVideo.replace(/\.[a-z0-9]+$/i,'').toLowerCase();
+      const par = imgs.find(i => i.name.replace(/\.[a-z0-9]+$/i,'').toLowerCase() === base);
+      if (par) return par.id;
+    }
+    const nomeada = imgs.find(i => ART_NAMES.includes(
+      i.name.replace(/\.[a-z0-9]+$/i,'').toLowerCase()));
+    return (nomeada || imgs[0]).id;
+  }
+
+  function episodios(no){
+    return no.arquivos.filter(isVideo).map(v => {
+      const c = limpar(v.name), n = sxe(v.name);
+      // Em episódio, o que sobra do nome de release raramente é o título real
+      // do episódio: a série já está no cabeçalho, então rotula por número.
+      const nome = n ? ('Episódio ' + n.e) : (c.nome || v.name);
+      return {
+        id: v.id, arquivo: v.name, nome: nome,
+        tamanho: +(v.size||0), criado: v.criado || v.createdTime || '',
+        temporada: n ? n.s : null, episodio: n ? n.e : null,
+        legendas: no.arquivos.filter(isSub).map(s => ({id:s.id, nome:s.name})),
+        arte: arteDe(no, v),
+        tocavel: playable(v)
+      };
+    }).sort((a,b) =>
+      (a.temporada||0)-(b.temporada||0) ||
+      (a.episodio||0)-(b.episodio||0) ||
+      a.arquivo.localeCompare(b.arquivo,'pt',{numeric:true}));
+  }
+
+  function titulo(no, categoria, temporadas){
+    const eps = episodios(no);
+    const todos = temporadas
+      ? temporadas.flatMap(t => t.eps)
+      : eps;
+    if (!todos.length) return null;
+    const c = limpar(no.nome);
+    const serie = !!temporadas || todos.length > 1;
+    return {
+      id: no.id, pasta: no.nome, categoria: categoria,
+      nome: c.nome || no.nome, ano: c.ano,
+      tipo: serie ? 'serie' : 'filme',
+      arte: arteDe(no, todos[0]) || todos[0].id,
+      temporadas: temporadas || (serie ? [{nome:'Episódios', eps:eps}] : null),
+      eps: todos,
+      criado: todos.map(e => e.criado).sort().slice(-1)[0] || ''
+    };
+  }
+
+  /* Vídeo solto: o título é o arquivo, não a pasta que o contém. */
+  function tituloSolto(no, ep, categoria){
+    const c = limpar(ep.arquivo);
+    return {
+      id: ep.id, pasta: no.nome, categoria: categoria,
+      nome: c.nome || ep.arquivo, ano: c.ano,
+      tipo: 'filme', arte: ep.arte || ep.id,
+      temporadas: null, eps: [ep], criado: ep.criado
+    };
+  }
+
+  function desce(no, categoria, nivel){
+    const videos = no.arquivos.filter(isVideo);
+    const subComVideo = no.pastas.filter(temVideo);
+
+    if (videos.length && (nivel <= 1 || subComVideo.length)) {
+      // Raiz, categoria, ou pasta que também tem subpastas com vídeo:
+      // cada arquivo solto é um título próprio.
+      episodios(no).forEach(ep => {
+        const t = tituloSolto(no, ep, categoria);
+        if (t) titulos.push(t);
+      });
+    } else if (videos.length) {
+      // Pasta-título: a pasta é a unidade (filme, ou episódios soltos).
+      const t = titulo(no, categoria, null);
+      if (t) titulos.push(t);
+    }
+
+    if (!videos.length && subComVideo.length && nivel >= 2) {
+      // Série: cada subpasta é uma temporada.
+      const temps = subComVideo.map(p => ({
+        nome: p.nome, num: numTemporada(p.nome), eps: episodios(p)
+      })).filter(t => t.eps.length)
+        .sort((a,b) => (a.num||99)-(b.num||99) || a.nome.localeCompare(b.nome,'pt',{numeric:true}));
+      if (temps.length) {
+        const t = titulo(no, categoria, temps);
+        if (t) titulos.push(t);
+        return;
+      }
+    }
+
+    no.pastas.forEach(p => desce(p, nivel === 0 ? p.nome : categoria, nivel+1));
+  }
+
+  function temVideo(no){
+    return no.arquivos.some(isVideo) || no.pastas.some(temVideo);
+  }
+
+  desce(raiz, 'Biblioteca', 0);
+  return { titles: titulos, builtAt: Date.now() };
+}
+
+async function sincronizar(silencioso){
+  if (!KEY || !FOLDER) { abrir('cfg'); return; }
+  const alvo = $('#inicio');
+  if (!silencioso) alvo.innerHTML = '<div class="spin"></div>' +
+    '<p class="empty">Lendo a pasta do Drive…</p>';
+  try {
+    const acc = { pedidos:0 };
+    const raiz = await varrer(FOLDER, 'TotoFlix', 0, acc);
+    catalog = montar(raiz);
+    store.set(LS.cat, catalog);
+    desenhar();
+    if (!silencioso) toast(catalog.titles.length + ' títulos · ' + acc.pedidos + ' pedidos ao Drive');
+  } catch (e) {
+    console.error(e);
+    alvo.innerHTML = '<div class="empty">Não consegui ler a pasta.<br><br>' +
+      esc(e.message) + '<br><br>Confira o ID da pasta, a chave e se a pasta está' +
+      ' compartilhada como <b>qualquer pessoa com o link — Leitor</b>.</div>';
+  }
+}
+
+/* ---------------- progresso ---------------- */
+function salvarProgresso(videoId, t, d){
+  if (!videoId || !isFinite(t)) return;
+  if (d && t > d - 25) { delete progress[videoId]; }       // terminou
+  else progress[videoId] = { t:t, d:d||0, at:Date.now() };
+  store.set(LS.prog, progress);
+}
+function progressoDoTitulo(t){
+  let melhor = null;
+  for (const e of t.eps) {
+    const p = progress[e.id];
+    if (p && (!melhor || p.at > melhor.p.at)) melhor = { ep:e, p:p };
+  }
+  return melhor;
+}
+
+/* ---------------- desenho ---------------- */
+function cardHTML(t, largo){
+  const p = progressoDoTitulo(t);
+  const pct = p && p.p.d ? Math.min(100, p.p.t / p.p.d * 100) : 0;
+  const art = t.arte ? 'style="background-image:url(' + THUMB(t.arte) + ')"' : '';
+  const naoToca = t.eps.every(e => !e.tocavel);
+  return '<button class="card" data-id="' + t.id + '">' +
+    '<div class="art' + (largo ? ' wide' : '') + '" ' + art + '>' +
+      (t.arte ? '' : '<em>▶</em>') +
+      (naoToca ? '<span class="badge">converter</span>' :
+        (t.tipo === 'serie' ? '<span class="badge">série</span>' : '')) +
+      (pct ? '<span class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></span>' : '') +
+    '</div>' +
+    '<div class="t">' + esc(t.nome) + '</div>' +
+    (t.ano ? '<div class="y">' + t.ano + '</div>' : '') +
+  '</button>';
+}
+function rowHTML(titulo, lista, largo){
+  if (!lista.length) return '';
+  return '<h2 class="sec">' + esc(titulo) + '</h2><div class="row">' +
+    lista.map(t => cardHTML(t, largo)).join('') + '</div>';
+}
+function gridHTML(lista){
+  if (!lista.length) return '<div class="empty">Nada aqui ainda.</div>';
+  return '<div class="grid">' + lista.map(t => cardHTML(t)).join('') + '</div>';
+}
+
+function saudacao(){
+  const h = new Date().getHours();
+  return h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+}
+
+function desenhar(){
+  if (!catalog || !catalog.titles.length) {
+    $('#inicio').innerHTML = '<div class="empty">Biblioteca vazia.<br><br>' +
+      'Coloque os filmes na pasta do Drive e toque em ⟳.</div>';
+    $('#filmes').innerHTML = $('#series').innerHTML = $('#generos').innerHTML = '';
+    return;
+  }
+  const T = catalog.titles;
+  const filmes = T.filter(t => t.tipo === 'filme');
+  const series = T.filter(t => t.tipo === 'serie');
+
+  const continuar = T.map(t => ({ t:t, p:progressoDoTitulo(t) }))
+    .filter(x => x.p).sort((a,b) => b.p.p.at - a.p.p.at).slice(0,20).map(x => x.t);
+
+  const recentes = [...T].sort((a,b) => String(b.criado).localeCompare(String(a.criado))).slice(0,20);
+
+  const destaque = continuar[0] || recentes[0];
+  let html = '';
+  if (destaque) {
+    const p = progressoDoTitulo(destaque);
+    html += '<div class="hero" ' +
+      (destaque.arte ? 'style="background-image:url(' + THUMB(destaque.arte) + ')"' : '') + '>' +
+      '<div class="gr"></div><div class="in">' +
+        '<p>' + saudacao() + '</p>' +
+        '<h1>' + esc(destaque.nome) + '</h1>' +
+        '<p>' + (p ? 'Faltam ' + hhmm((p.p.d||0) - p.p.t) : (destaque.ano || '')) +
+          (destaque.tipo === 'serie' ? ' · série' : '') + '</p>' +
+        '<button class="play" data-id="' + destaque.id + '">▶ ' +
+          (p ? 'Continuar' : 'Assistir') + '</button>' +
+      '</div></div>';
+  }
+  html += rowHTML('Continuar assistindo', continuar, true);
+  html += rowHTML('Adicionados recentemente', recentes);
+  html += rowHTML('Filmes', filmes);
+  html += rowHTML('Séries', series);
+  $('#inicio').innerHTML = html;
+
+  $('#filmes').innerHTML = '<h2 class="sec">Filmes</h2>' + gridHTML(filmes);
+  $('#series').innerHTML = '<h2 class="sec">Séries</h2>' + gridHTML(series);
+
+  // Gêneros: definidos por você, nunca detectados.
+  const porGen = {};
+  T.forEach(t => { const g = genres[t.id]; if (g) (porGen[g] = porGen[g] || []).push(t); });
+  const semGen = T.filter(t => !genres[t.id]);
+  let g = '';
+  Object.keys(porGen).sort((a,b)=>a.localeCompare(b,'pt')).forEach(k => {
+    g += rowHTML(k, porGen[k]);
+  });
+  if (semGen.length) {
+    g += '<h2 class="sec">Sem gênero</h2>' +
+      '<p class="sub">Abra o título e escolha o gênero. Nada é detectado automaticamente.</p>' +
+      gridHTML(semGen);
+  }
+  $('#generos').innerHTML = g || '<div class="empty">Nenhum gênero definido ainda.</div>';
+}
+
+/* ---------------- detalhe ---------------- */
+const GENEROS = ['Ação','Animação','Anime','Aventura','Comédia','Documentário','Drama',
+  'Fantasia','Ficção','Infantil','Nacional','Romance','Suspense','Terror'];
+
+function abrirDetalhe(id){
+  const t = (catalog ? catalog.titles : []).find(x => x.id === id);
+  if (!t) return;
+  current = t;
+  const p = progressoDoTitulo(t);
+  const gAtual = genres[t.id] || '';
+  const naoToca = t.eps.filter(e => !e.tocavel);
+
+  let h = '<div class="top" ' +
+    (t.arte ? 'style="background-image:url(' + THUMB(t.arte) + ')"' : '') +
+    '><div class="gr"></div></div><div class="meta">' +
+    '<h1>' + esc(t.nome) + '</h1>' +
+    '<p class="sub" style="margin:0 0 2px">' +
+      [t.ano, t.tipo === 'serie' ? t.eps.length + ' episódios' : null,
+       t.categoria, esc(t.pasta)].filter(Boolean).join(' · ') + '</p>';
+
+  if (naoToca.length === t.eps.length) {
+    h += '<p class="note" style="padding:10px 0;color:#ffb4b4">Este título está em formato que' +
+      ' navegador não toca (' + esc(ext(t.eps[0].arquivo).toUpperCase()) + ').' +
+      ' Converta para MP4 (H.264 + AAC) e substitua o arquivo na pasta.</p>';
+  } else {
+    const alvo = p ? p.ep : t.eps.find(e => e.tocavel);
+    h += '<button class="bigplay" data-play="' + alvo.id + '">▶ ' +
+      (p ? 'Continuar de ' + hhmm(p.p.t) : 'Assistir') + '</button>';
+    if (p) h += '<button class="ghost" data-play="' + alvo.id + '" data-zero="1">' +
+      'Começar do início</button>';
+  }
+
+  h += '<h2 class="sec" style="margin-left:0">Gênero</h2><div class="chips">' +
+    GENEROS.map(g => '<button class="chip' + (g === gAtual ? ' on' : '') +
+      '" data-gen="' + g + '">' + g + '</button>').join('') +
+    '<button class="chip" data-gen="">limpar</button></div>';
+
+  if (t.tipo === 'serie') {
+    (t.temporadas || []).forEach(tp => {
+      h += '<h2 class="sec" style="margin-left:0">' + esc(tp.nome) + '</h2>';
+      h += tp.eps.map(e => {
+        const pe = progress[e.id];
+        return '<div class="item" data-play="' + e.id + '">' +
+          '<div class="th" ' + (e.arte || e.id ? 'style="background-image:url(' +
+            THUMB(e.arte || e.id) + ')"' : '') + '></div>' +
+          '<div class="tx"><b>' + esc(e.nome) + '</b><small>' +
+            (e.temporada ? 'T' + e.temporada + 'E' + e.episodio + ' · ' : '') +
+            (e.tamanho ? (e.tamanho/1073741824).toFixed(2) + ' GB' : '') +
+            (pe ? ' · faltam ' + hhmm((pe.d||0) - pe.t) : '') +
+            (e.tocavel ? '' : ' · precisa converter') +
+          '</small></div></div>';
+      }).join('');
+    });
+  }
+  h += '</div>';
+  $('#detalhe').innerHTML = h;
+  abrir('detalhe');
+  window.scrollTo(0,0);
+}
+
+/* ---------------- player ---------------- */
+let atual = null;   // {ep, titulo}
+let salvo = 0;
+
+function srtParaVtt(txt){
+  return 'WEBVTT\n\n' + txt
+    .replace(/\r/g,'')
+    .replace(/^﻿/,'')
+    .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g,'$1.$2');
+}
+
+async function legendasDe(ep){
+  const v = $('#vid');
+  [...v.querySelectorAll('track')].forEach(t => t.remove());
+  const base = ep.arquivo.replace(/\.[a-z0-9]+$/i,'').toLowerCase();
+  // Prefere a legenda com o mesmo nome do vídeo; senão, todas as da pasta.
+  const minhas = ep.legendas.filter(s => {
+    const n = s.nome.replace(/\.[a-z0-9]+$/i,'').toLowerCase();
+    return n === base || n.startsWith(base);
+  });
+  const usar = (minhas.length ? minhas : ep.legendas).slice(0,4);
+  for (const s of usar) {
+    try {
+      const r = await fetch(API + '/' + s.id + '?alt=media&key=' + encodeURIComponent(KEY));
+      if (!r.ok) continue;
+      let txt = await r.text();
+      if (ext(s.nome) === 'srt') txt = srtParaVtt(txt);
+      const url = URL.createObjectURL(new Blob([txt], {type:'text/vtt'}));
+      const tr = document.createElement('track');
+      tr.kind = 'subtitles';
+      tr.label = s.nome.replace(/\.[a-z0-9]+$/i,'');
+      tr.srclang = /en|ing/i.test(s.nome) ? 'en' : 'pt';
+      tr.src = url;
+      v.appendChild(tr);
+    } catch(e){ /* legenda é opcional */ }
+  }
+}
+
+function seletorDeAudio(){
+  const v = $('#vid'), box = $('#trk');
+  const at = v.audioTracks;
+  if (!at || at.length < 2) { box.classList.add('hide'); box.innerHTML=''; return; }
+  let o = '';
+  for (let i = 0; i < at.length; i++)
+    o += '<option value="' + i + '"' + (at[i].enabled ? ' selected' : '') + '>' +
+      esc(at[i].label || at[i].language || ('Áudio ' + (i+1))) + '</option>';
+  box.innerHTML = '<select id="selAudio">' + o + '</select>';
+  box.classList.remove('hide');
+  $('#selAudio').onchange = ev => {
+    for (let i = 0; i < at.length; i++) at[i].enabled = (i === +ev.target.value);
+  };
+}
+
+function tocar(epId, doZero){
+  const t = current || (catalog ? catalog.titles.find(x => x.eps.some(e => e.id === epId)) : null);
+  if (!t) return;
+  const ep = t.eps.find(e => e.id === epId);
+  if (!ep) return;
+  if (!ep.tocavel) {
+    toast('Formato ' + ext(ep.arquivo).toUpperCase() + ' não toca no navegador. Converta para MP4.', 4200);
+    return;
+  }
+  atual = { ep:ep, titulo:t };
+  const v = $('#vid');
+  v.src = API + '/' + ep.id + '?alt=media&key=' + encodeURIComponent(KEY);
+  const p = progress[ep.id];
+  const inicio = doZero ? 0 : (p ? p.t : 0);
+  v.onloadedmetadata = () => {
+    if (inicio > 5 && inicio < v.duration - 20) v.currentTime = inicio;
+    seletorDeAudio();
+  };
+  legendasDe(ep);
+  $('#player').classList.add('on');
+  v.play().catch(()=>{ /* iOS pode exigir toque no play */ });
+}
+
+function fecharPlayer(){
+  const v = $('#vid');
+  if (atual) salvarProgresso(atual.ep.id, v.currentTime, v.duration);
+  v.pause(); v.removeAttribute('src'); v.load();
+  $('#player').classList.remove('on');
+  atual = null;
+  desenhar();
+  if (current) abrirDetalhe(current.id);
+}
+
+/* ---------------- navegação ---------------- */
+function abrir(tab){
+  $$('.screen').forEach(s => s.classList.toggle('on', s.id === tab));
+  $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  window.scrollTo(0,0);
+}
+
+$$('nav button').forEach(b => b.onclick = () => { current = null; abrir(b.dataset.tab); });
+$('#btCfg').onclick   = () => abrir('cfg');
+$('#btBusca').onclick = () => { abrir('busca'); setTimeout(()=>$('#q').focus(), 80); };
+$('#btSync').onclick  = () => sincronizar(false);
+$('#btFechar').onclick= fecharPlayer;
+
+document.addEventListener('click', ev => {
+  const card = ev.target.closest('[data-id]');
+  if (card) { abrirDetalhe(card.dataset.id); return; }
+  const pl = ev.target.closest('[data-play]');
+  if (pl) { tocar(pl.dataset.play, pl.hasAttribute('data-zero')); return; }
+  const g = ev.target.closest('[data-gen]');
+  if (g && current) {
+    const val = g.dataset.gen;
+    if (val) genres[current.id] = val; else delete genres[current.id];
+    store.set(LS.gen, genres);
+    abrirDetalhe(current.id);
+    desenhar();
+  }
+});
+
+$('#q').oninput = ev => {
+  const s = ev.target.value.trim().toLowerCase();
+  if (!s || !catalog) { $('#qres').innerHTML = ''; return; }
+  const hits = catalog.titles.filter(t =>
+    (t.nome + ' ' + t.pasta + ' ' + t.categoria + ' ' +
+     t.eps.map(e => e.arquivo).join(' ')).toLowerCase().includes(s));
+  $('#qres').innerHTML = gridHTML(hits.slice(0,60));
+};
+
+/* progresso: guarda a cada 5 s e ao sair */
+$('#vid').addEventListener('timeupdate', () => {
+  const v = $('#vid');
+  if (!atual || !v.duration) return;
+  if (Math.abs(v.currentTime - salvo) > 5) {
+    salvo = v.currentTime;
+    salvarProgresso(atual.ep.id, v.currentTime, v.duration);
+  }
+});
+$('#vid').addEventListener('ended', () => {
+  if (atual) { delete progress[atual.ep.id]; store.set(LS.prog, progress); }
+  fecharPlayer();
+});
+$('#vid').addEventListener('error', () => {
+  if (!atual) return;
+  toast('O navegador recusou este arquivo. Provável codec incompatível (precisa H.264 + AAC).', 5000);
+});
+document.addEventListener('visibilitychange', () => {
+  const v = $('#vid');
+  if (document.hidden && atual) salvarProgresso(atual.ep.id, v.currentTime, v.duration);
+});
+
+/* ---------------- ajustes ---------------- */
+$('#ver').textContent = VERSION;
+$('#inFolder').value = FOLDER;
+$('#inKey').value = KEY;
+
+$('#btSalvar').onclick = () => {
+  FOLDER = $('#inFolder').value.trim()
+    .replace(/^https?:\/\/drive\.google\.com\/drive\/folders\//,'')
+    .replace(/[?#].*$/,'');
+  KEY = $('#inKey').value.trim();
+  store.setRaw(LS.folder, FOLDER);
+  store.setRaw(LS.key, KEY);
+  $('#inFolder').value = FOLDER;
+  abrir('inicio');
+  sincronizar(false);
+};
+$('#btLimpar').onclick = () => {
+  localStorage.removeItem(LS.cat); catalog = null;
+  toast('Catálogo limpo. Toque em ⟳.');
+  desenhar();
+};
+$('#btUpd').onclick = async () => {
+  if (!('serviceWorker' in navigator)) { toast('Sem service worker aqui.'); return; }
+  const r = await navigator.serviceWorker.getRegistration();
+  if (!r) { toast('App não instalado como PWA.'); return; }
+  await r.update();
+  toast('Procurando atualização…');
+};
+
+/* instalação: no iOS só dá por Compartilhar → Adicionar à Tela de Início */
+let promptInstalar = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); promptInstalar = e; });
+$('#btInstalar').onclick = async () => {
+  if (promptInstalar) { promptInstalar.prompt(); promptInstalar = null; return; }
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua);
+  const safari = ios && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|Instagram|FBAN|FBAV|Line|WhatsApp/.test(ua);
+  if (ios && !safari) {
+    alert('Neste navegador o iPhone não instala. Abra ' + location.host +
+      location.pathname + ' no Safari e tente de novo.');
+  } else if (ios) {
+    alert('No iPhone: toque em Compartilhar (⬆) e depois em "Adicionar à Tela de Início".');
+  } else {
+    alert('Use o menu do navegador e escolha "Instalar aplicativo".');
+  }
+};
+
+/* ---------------- service worker ---------------- */
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+  let recarregou = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!recarregou) { recarregou = true; location.reload(); }
+  });
+}
+
+/* ---------------- início ---------------- */
+if (!KEY || !FOLDER) {
+  abrir('cfg');
+  $('#inicio').innerHTML = '<div class="empty">Preencha o ID da pasta e a chave da API em ⚙.</div>';
+} else if (catalog) {
+  desenhar();
+  sincronizar(true);          // atualiza em segundo plano
+} else {
+  sincronizar(false);
+}
+</script>
+</body>
+</html>

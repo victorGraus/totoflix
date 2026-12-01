@@ -1,0 +1,59 @@
+# TotoFlix
+
+PWA pessoal que assiste aos filmes e séries de uma pasta do Google Drive.
+Mesma arquitetura do TotoMusic: GitHub Pages, pasta pública como **Leitor**,
+chave de API restrita ao domínio, tudo guardado só no aparelho.
+
+## Publicar
+
+1. Repositório público `totoflix`, branch `main`, GitHub Pages na pasta `/ (root)`.
+2. Subir: `index.html`, `sw.js`, `manifest.webmanifest`, `icon-192.png`,
+   `icon-512.png`, `apple-touch-icon.png`.
+3. A chave de API do TotoMusic já serve: a restrição `victorgraus.github.io/*`
+   vale para qualquer repositório do mesmo domínio.
+4. Abrir o app, ir em ⚙ e preencher ID da pasta e chave.
+
+## Organização da pasta no Drive
+
+```
+TotoFlix/
+  Filmes/
+    Nome do Filme (2026)/
+      filme.mp4
+      capa.jpg                 (ou poster/cover/folder/front)
+      filme.pt.srt             (opcional)
+  Séries/
+    Nome da Série/
+      poster.jpg
+      Temporada 1/
+        Serie.S01E01.mp4
+```
+
+Regra: **a pasta é a unidade.** Nada é agrupado por metadado da internet.
+Vídeo solto numa categoria vira um título com o nome do arquivo.
+Gênero é escolhido por você no detalhe do título, nunca detectado.
+
+## Formato obrigatório
+
+MP4 com **vídeo H.264 e áudio AAC**. MKV não toca em navegador nenhum
+(nem Chrome); AC3, EAC3 e DTS não tocam no iPhone. Títulos em formato
+incompatível aparecem com o selo "converter" e sem botão de play.
+
+Conversão sem perder qualidade de imagem (remux + áudio):
+
+```
+ffmpeg -i entrada.mkv -map 0:v:0 -map 0:a -c:v copy -c:a aac -b:a 256k \
+       -movflags +faststart saida.mp4
+```
+
+`-movflags +faststart` é obrigatório: sem ele o seek por `Range` não funciona.
+
+## Limites herdados do TotoMusic
+
+- O Google bloqueia a rede por IP com muitos downloads do Drive. O app faz o
+  mínimo: um pedido por pasta na sincronização, e o stream do vídeo. Pôster é
+  a miniatura pública (`drive.google.com/thumbnail`), usada sem download.
+- O service worker **não** intercepta mídia: o Safari não refaz essa
+  requisição dentro do worker.
+- Não existe download para assistir offline. Filme não cabe no Cache Storage.
+- No iPhone a instalação é só por Safari → Compartilhar → Adicionar à Tela de Início.

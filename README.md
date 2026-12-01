@@ -44,8 +44,14 @@ sempre, em fila de dois por vez com recuo em 429. Sem a chave, tudo funciona
 igual, só sem sinopse.
 
 A imagem que você põe na pasta (`capa.jpg`) **sempre** tem prioridade sobre o
-pôster do TMDB. Se o TMDB errar o título, renomear a pasta com nome e ano
-resolve.
+pôster do TMDB.
+
+O nome da pasta nem sempre é o título do catálogo, então a busca tenta vários
+candidatos em ordem: nome da pasta com e sem ano, nome tirado do arquivo
+(que costuma estar certo quando a pasta tem erro de digitação) e versões
+encurtadas. Um resultado só é aceito se o ano bater ou se as palavras baterem
+em pelo menos 60%. Se ainda assim errar, o detalhe tem "não é este título" e
+um campo para você escrever o nome e buscar de novo.
 
 ## Formato obrigatório
 

@@ -128,6 +128,10 @@ h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
 .maisbt{font-size:12px;color:var(--dim);padding:6px 0;text-decoration:underline}
 .elenco{font-size:13px;color:#c9c9d4;margin:12px 0 0;line-height:1.5}
 .elenco span{color:var(--dim)}
+.buscabox{display:flex;gap:8px;margin:4px 0 2px;max-width:520px}
+.buscabox input{flex:1;min-width:0;background:var(--bg2);border:1px solid var(--line);
+  border-radius:8px;padding:9px;font-size:13px}
+.buscabox button{background:#ffffff1f;border-radius:8px;padding:9px 14px;font-size:13px}
 .aviso{font-size:13px;color:#ffb4b4;line-height:1.5;padding:10px 0;margin:0}
 .hero .ola{margin:0 0 2px;font-size:12px;color:#d9d9e2}
 .chips{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}
@@ -255,7 +259,7 @@ h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v1.2.0';
+const VERSION = 'v1.3.0';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const THUMB = id => 'https://drive.google.com/thumbnail?id=' + id + '&sz=w780';
 const TMDBIMG = (tam, caminho) => 'https://image.tmdb.org/t/p/' + tam + caminho;
@@ -575,24 +579,61 @@ async function pegaJson(url){
   return r.json();
 }
 
-async function buscarMeta(t){
-  const tipo = t.tipo === 'serie' ? 'tv' : 'movie';
-  const q = encodeURIComponent(t.nome);
-  const base = TMDBAPI + 'search/' + tipo + '?api_key=' + encodeURIComponent(TMDB) +
-               '&language=pt-BR&include_adult=false&query=' + q;
-  let j = await pegaJson(base + (t.ano ?
-    ((tipo === 'movie' ? '&year=' : '&first_air_date_year=') + t.ano) : ''));
-  let achado = (j.results || [])[0];
-  if (!achado && t.ano) {                        // tenta de novo sem o ano
-    j = await pegaJson(base);
-    achado = (j.results || [])[0];
+/* O nome da pasta nem sempre é o título do catálogo: "Você mais Eu Contra o
+   Mundo" não acha nada (lá é "Você+Eu - Contra o Mundo") e "The Lest of US"
+   tem erro de digitação. Então tenta vários candidatos, do mais fiel ao mais
+   solto, e só aceita um resultado que bata no ano ou nas palavras.          */
+function semAcento(x){
+  return String(x).normalize('NFD').replace(/[̀-ͯ]/g,'');
+}
+function fichas(x){
+  return semAcento(x).toLowerCase().replace(/[^a-z0-9 ]/g,' ')
+         .split(/\s+/).filter(w => w.length > 1);
+}
+function parecido(consulta, titulo){
+  const a = fichas(consulta), b = new Set(fichas(titulo));
+  if (!a.length) return 0;
+  return a.filter(w => b.has(w)).length / a.length;
+}
+function nomeDoArquivo(t){
+  const arq = t.eps[0] && t.eps[0].arquivo;
+  if (!arq) return '';
+  return limpar(arq).nome
+    .replace(/\bS\d{1,2}[\s._-]?E\d{1,3}\b/i,'')
+    .replace(/\b\d{1,2}x\d{1,3}\b/,'')
+    .replace(/\s{2,}/g,' ').trim();
+}
+function candidatos(t){
+  const lista = [];
+  const add = (q, ano) => {
+    q = String(q||'').trim();
+    if (q.length >= 3 && !lista.some(c => c.q === q && c.ano === ano)) lista.push({q:q, ano:ano});
+  };
+  add(t.nome, t.ano); add(t.nome, null);
+  const doArq = nomeDoArquivo(t);
+  if (doArq && doArq.toLowerCase() !== t.nome.toLowerCase()) { add(doArq, t.ano); add(doArq, null); }
+  const p = t.nome.split(/\s+/).filter(Boolean);
+  for (let i = 1; i < p.length - 1; i++) {            // tira palavras do início
+    const q = p.slice(i).join(' ');
+    if (q.length >= 8) add(q, t.ano);
   }
-  if (!achado) { meta[t.id] = { ok:false, em:Date.now() }; return; }
+  for (let i = p.length - 1; i > 1; i--) {            // e depois do fim
+    const q = p.slice(0, i).join(' ');
+    if (q.length >= 8) add(q, t.ano);
+  }
+  return lista.slice(0, 6);
+}
+function urlBusca(tipo, q, ano){
+  return TMDBAPI + 'search/' + tipo + '?api_key=' + encodeURIComponent(TMDB) +
+    '&language=pt-BR&include_adult=false&query=' + encodeURIComponent(q) +
+    (ano ? ((tipo === 'movie' ? '&year=' : '&first_air_date_year=') + ano) : '');
+}
 
+async function detalharMeta(t, tipo, achado, consulta){
   const d = await pegaJson(TMDBAPI + tipo + '/' + achado.id + '?api_key=' +
     encodeURIComponent(TMDB) + '&language=pt-BR&append_to_response=credits');
   let sinopse = d.overview || '';
-  if (!sinopse) {                                // sem tradução: usa o original
+  if (!sinopse) {                                     // sem tradução: usa o original
     try {
       const e = await pegaJson(TMDBAPI + tipo + '/' + achado.id + '?api_key=' +
         encodeURIComponent(TMDB) + '&language=en-US');
@@ -600,7 +641,7 @@ async function buscarMeta(t){
     } catch(err){}
   }
   meta[t.id] = {
-    ok: true, em: Date.now(), tmdbId: achado.id, tipoTmdb: tipo,
+    ok: true, em: Date.now(), tmdbId: achado.id, tipoTmdb: tipo, consulta: consulta || '',
     nome: d.title || d.name || t.nome,
     sinopse: sinopse,
     ano: String(d.release_date || d.first_air_date || '').slice(0,4),
@@ -610,6 +651,35 @@ async function buscarMeta(t){
     elenco: ((d.credits && d.credits.cast) || []).slice(0,5).map(c => c.name),
     poster: d.poster_path || '', fundo: d.backdrop_path || ''
   };
+}
+
+async function buscarMeta(t){
+  const tipo = t.tipo === 'serie' ? 'tv' : 'movie';
+  for (const c of candidatos(t)) {
+    const j = await pegaJson(urlBusca(tipo, c.q, c.ano));
+    const achado = (j.results || []).find(x => {
+      const titulo = x.title || x.name || '';
+      const ano = String(x.release_date || x.first_air_date || '').slice(0,4);
+      if (t.ano && ano === t.ano) return true;        // ano bate: é ele
+      return parecido(c.q, titulo) >= 0.6;            // ou as palavras batem
+    });
+    if (achado) { await detalharMeta(t, tipo, achado, c.q); return; }
+  }
+  meta[t.id] = { ok:false, em:Date.now() };
+}
+
+/* Busca escrita por você, quando nenhuma tentativa automática acerta. */
+async function buscarMetaManual(t, texto){
+  if (!TMDB) { toast('Coloque a chave do TMDB em ⚙.'); return; }
+  const tipo = t.tipo === 'serie' ? 'tv' : 'movie';
+  toast('Buscando no TMDB…', 1500);
+  try {
+    const j = await pegaJson(urlBusca(tipo, texto, null));
+    const achado = (j.results || [])[0];
+    if (!achado) { toast('Nada encontrado para "' + texto + '".', 3500); return; }
+    await detalharMeta(t, tipo, achado, texto);
+    guardarMeta(); desenhar(); abrirDetalhe(t.id);
+  } catch(e){ toast('Erro no TMDB: ' + e.message, 3500); }
 }
 
 function guardarMeta(){ store.set(LS.meta, meta); }
@@ -760,6 +830,13 @@ function desenhar(){
 const GENEROS = ['Ação','Animação','Anime','Aventura','Comédia','Documentário','Drama',
   'Fantasia','Ficção','Infantil','Nacional','Romance','Suspense','Terror'];
 
+function caixaBusca(t){
+  return '<div class="buscabox">' +
+    '<input id="qtmdb" placeholder="Nome no TMDB" autocomplete="off" value="' +
+      esc(nomeDoArquivo(t) || t.nome) + '">' +
+    '<button data-buscar="1">Buscar</button></div>';
+}
+
 function abrirDetalhe(id){
   const t = (catalog ? catalog.titles : []).find(x => x.id === id);
   if (!t) return;
@@ -801,12 +878,15 @@ function abrirDetalhe(id){
   } else if (TMDB && !chaveRuim && (!m || pendentes.has(t.id))) {
     h += '<p class="sub" style="margin:10px 0 0">Buscando a sinopse…</p>';
   } else if (TMDB && m && !m.ok) {
-    h += '<p class="sub" style="margin:10px 0 0">Não achei este título no TMDB.' +
-         ' Renomear a pasta com o nome e o ano costuma resolver.</p>';
+    h += '<p class="sub" style="margin:10px 0 6px">Não achei este título no TMDB.' +
+         ' Escreva o nome como ele aparece no catálogo:</p>' + caixaBusca(t);
   } else if (!TMDB) {
     h += '<p class="sub" style="margin:10px 0 0">Para ver sinopse, coloque a chave do TMDB em ⚙.</p>';
   }
 
+  if (temMeta) {
+    h += '<button class="maisbt" data-trocar="1" style="margin-left:12px">não é este título</button>';
+  }
   if (temMeta && m.elenco.length) {
     h += '<p class="elenco"><span>Elenco:</span> ' + esc(m.elenco.join(', ')) + '</p>';
   }
@@ -946,6 +1026,17 @@ document.addEventListener('click', ev => {
   if (card) { abrirDetalhe(card.dataset.id); return; }
   const pl = ev.target.closest('[data-play]');
   if (pl) { tocar(pl.dataset.play, pl.hasAttribute('data-zero')); return; }
+  const bb = ev.target.closest('[data-buscar]');
+  if (bb && current) {
+    const campo = $('#qtmdb');
+    if (campo && campo.value.trim()) buscarMetaManual(current, campo.value.trim());
+    return;
+  }
+  const tr = ev.target.closest('[data-trocar]');
+  if (tr && current) {
+    tr.outerHTML = caixaBusca(current);
+    return;
+  }
   const mb = ev.target.closest('[data-mais]');
   if (mb) {
     const sin = $('#sinopse');

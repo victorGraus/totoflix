@@ -26,7 +26,7 @@ button{background:none;border:0;cursor:pointer}
 .hide{display:none!important}
 
 /* ---------- topo ---------- */
-header{position:sticky;top:0;z-index:40;padding:calc(10px + var(--safe-t)) 14px 10px;
+header{position:sticky;top:0;z-index:40;max-width:1500px;margin:0 auto;padding:calc(10px + var(--safe-t)) 14px 10px;
   background:linear-gradient(180deg,rgba(11,11,15,.96),rgba(11,11,15,.72) 70%,transparent);
   display:flex;align-items:center;gap:10px}
 .brand{font-weight:800;letter-spacing:.5px;font-size:20px;color:var(--accent)}
@@ -46,7 +46,7 @@ nav button.on{color:var(--fg)}
 nav button.on i{transform:translateY(-1px)}
 
 /* ---------- telas ---------- */
-main{padding:0 0 10px}
+main{padding:0 0 10px;max-width:1500px;margin:0 auto}
 .screen{display:none}
 .screen.on{display:block}
 h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
@@ -60,6 +60,11 @@ h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
 
 /* cartão de pôster */
 .card{width:118px;min-width:0}
+@media(min-width:620px){
+  .card{width:146px}
+  .card .art{width:146px;height:219px}
+  .card .art.wide{height:120px}
+}
 .card .art{width:118px;height:177px;border-radius:9px;background:var(--card) center/cover no-repeat;
   position:relative;overflow:hidden;display:grid;place-items:center}
 .card .art.wide{width:100%;height:98px}
@@ -73,14 +78,19 @@ h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
   font-size:10px;padding:2px 5px;letter-spacing:.3px}
 
 /* grade */
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:0 14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:12px;padding:0 14px}
 .grid .card,.grid .card .art{width:100%}
 .grid .card .art{height:auto;aspect-ratio:2/3}
-@media(min-width:620px){.grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(min-width:620px){.grid{grid-template-columns:repeat(auto-fill,minmax(146px,1fr));gap:16px}}
 
 /* destaque da home */
 .hero{margin:4px 14px 2px;border-radius:14px;overflow:hidden;position:relative;
-  aspect-ratio:16/10;background:var(--card) center/cover no-repeat;display:flex;align-items:flex-end}
+  aspect-ratio:16/10;max-height:62vh;background:var(--card) center 30%/cover no-repeat;
+  display:flex;align-items:flex-end}
+@media(min-width:620px){
+  .hero{aspect-ratio:auto;height:min(52vh,420px)}
+  .hero h1{font-size:28px}
+}
 .hero .gr{position:absolute;inset:0;background:linear-gradient(0deg,#0b0b0fee 8%,#0b0b0f44 55%,transparent)}
 .hero .in{position:relative;padding:14px;width:100%}
 .hero h1{font-size:20px;margin:0 0 2px;text-shadow:0 2px 12px #000}
@@ -223,7 +233,7 @@ h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v1.0.0';
+const VERSION = 'v1.1.0';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const THUMB = id => 'https://drive.google.com/thumbnail?id=' + id + '&sz=w780';
 const VIDEXT = ['mp4','m4v','mov','webm','mkv','avi','ts','m2ts','wmv','flv'];
@@ -385,20 +395,36 @@ function montar(raiz){
       a.arquivo.localeCompare(b.arquivo,'pt',{numeric:true}));
   }
 
+  /* A categoria é a pasta de primeiro nível. "Séries", "Seriados", "Shows"
+     marcam o título como série mesmo com um episódio só — foi o caso do
+     The Last of Us S01E02, que sem isso caía em Filmes. */
+  const CAT_SERIE = /^(s[ée]ries?|seriados?|shows?|tv|animes?|desenhos?)$/i;
+
   function titulo(no, categoria, temporadas){
     const eps = episodios(no);
-    const todos = temporadas
-      ? temporadas.flatMap(t => t.eps)
-      : eps;
+    const todos = temporadas ? temporadas.flatMap(t => t.eps) : eps;
     if (!todos.length) return null;
     const c = limpar(no.nome);
-    const serie = !!temporadas || todos.length > 1;
+    const temSxe = todos.some(e => e.temporada != null || e.episodio != null);
+    const serie = !!temporadas || todos.length > 1 || temSxe || CAT_SERIE.test(categoria||'');
+
+    let temps = temporadas;
+    if (serie && !temps) {
+      // Sem pasta de temporada: agrupa pelo número detectado no nome.
+      const por = {};
+      eps.forEach(e => { const k = e.temporada == null ? '?' : e.temporada;
+        (por[k] = por[k] || []).push(e); });
+      temps = Object.keys(por)
+        .sort((a,b) => (a === '?' ? 99 : +a) - (b === '?' ? 99 : +b))
+        .map(k => ({ nome: k === '?' ? 'Episódios' : 'Temporada ' + k,
+                     num: k === '?' ? null : +k, eps: por[k] }));
+    }
     return {
       id: no.id, pasta: no.nome, categoria: categoria,
       nome: c.nome || no.nome, ano: c.ano,
       tipo: serie ? 'serie' : 'filme',
       arte: arteDe(no, todos[0]) || todos[0].id,
-      temporadas: temporadas || (serie ? [{nome:'Episódios', eps:eps}] : null),
+      temporadas: serie ? temps : null,
       eps: todos,
       criado: todos.map(e => e.criado).sort().slice(-1)[0] || ''
     };
@@ -407,11 +433,14 @@ function montar(raiz){
   /* Vídeo solto: o título é o arquivo, não a pasta que o contém. */
   function tituloSolto(no, ep, categoria){
     const c = limpar(ep.arquivo);
+    const serie = ep.temporada != null || CAT_SERIE.test(categoria||'');
     return {
       id: ep.id, pasta: no.nome, categoria: categoria,
       nome: c.nome || ep.arquivo, ano: c.ano,
-      tipo: 'filme', arte: ep.arte || ep.id,
-      temporadas: null, eps: [ep], criado: ep.criado
+      tipo: serie ? 'serie' : 'filme', arte: ep.arte || ep.id,
+      temporadas: serie ? [{ nome: ep.temporada ? 'Temporada ' + ep.temporada : 'Episódios',
+                             num: ep.temporada, eps: [ep] }] : null,
+      eps: [ep], criado: ep.criado
     };
   }
 
@@ -549,8 +578,9 @@ function desenhar(){
       '<div class="gr"></div><div class="in">' +
         '<p>' + saudacao() + '</p>' +
         '<h1>' + esc(destaque.nome) + '</h1>' +
-        '<p>' + (p ? 'Faltam ' + hhmm((p.p.d||0) - p.p.t) : (destaque.ano || '')) +
-          (destaque.tipo === 'serie' ? ' · série' : '') + '</p>' +
+        '<p>' + [ p ? 'Faltam ' + hhmm((p.p.d||0) - p.p.t) : destaque.ano,
+                  destaque.tipo === 'serie' ? 'série' : null
+                ].filter(Boolean).join(' · ') + '</p>' +
         '<button class="play" data-id="' + destaque.id + '">▶ ' +
           (p ? 'Continuar' : 'Assistir') + '</button>' +
       '</div></div>';
@@ -597,7 +627,7 @@ function abrirDetalhe(id){
     '><div class="gr"></div></div><div class="meta">' +
     '<h1>' + esc(t.nome) + '</h1>' +
     '<p class="sub" style="margin:0 0 2px">' +
-      [t.ano, t.tipo === 'serie' ? t.eps.length + ' episódios' : null,
+      [t.ano, t.tipo === 'serie' ? (t.eps.length + (t.eps.length === 1 ? ' episódio' : ' episódios')) : null,
        t.categoria, esc(t.pasta)].filter(Boolean).join(' · ') + '</p>';
 
   if (naoToca.length === t.eps.length) {

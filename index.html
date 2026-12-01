@@ -214,7 +214,7 @@ h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
       <input id="inKey" placeholder="AIza..." autocomplete="off" spellcheck="false">
     </div>
     <div class="field">
-      <label>Chave do TMDB (opcional — sinopse, pôster e elenco)</label>
+      <label>TMDB (opcional): a Chave da API ou o Token de Leitura — os dois servem</label>
       <input id="inTmdb" placeholder="deixe vazio para não usar" autocomplete="off" spellcheck="false">
     </div>
     <div class="field"><button class="btn" id="btSalvar">Salvar e carregar</button></div>
@@ -259,7 +259,7 @@ h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v1.3.0';
+const VERSION = 'v1.3.1';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const THUMB = id => 'https://drive.google.com/thumbnail?id=' + id + '&sz=w780';
 const TMDBIMG = (tam, caminho) => 'https://image.tmdb.org/t/p/' + tam + caminho;
@@ -571,10 +571,25 @@ function duracaoTxt(min){
 
 const espera = ms => new Promise(r => setTimeout(r, ms));
 
-async function pegaJson(url){
-  let r = await fetch(url);
-  if (r.status === 429) { await espera(2500); r = await fetch(url); }
-  if (r.status === 401) { chaveRuim = true; throw new Error('chave do TMDB inválida'); }
+/* A página do TMDB mostra dois valores: a "Chave da API" (32 hex, vai na URL)
+   e o "Token de Leitura da API" (um JWT longo, vai no cabeçalho Authorization).
+   Os dois servem — o app descobre qual é e usa do jeito certo.              */
+function ehToken(k){ return /^ey[A-Za-z0-9_-]/.test(k || '') && (k || '').length > 80; }
+function urlComChave(url){
+  return ehToken(TMDB) ? url : url + (url.includes('?') ? '&' : '?') +
+         'api_key=' + encodeURIComponent(TMDB);
+}
+function opcoesTmdb(){
+  return ehToken(TMDB)
+    ? { headers: { Authorization: 'Bearer ' + TMDB, accept: 'application/json' } }
+    : {};
+}
+
+async function pegaJson(caminho){
+  const url = urlComChave(caminho);
+  let r = await fetch(url, opcoesTmdb());
+  if (r.status === 429) { await espera(2500); r = await fetch(url, opcoesTmdb()); }
+  if (r.status === 401) { chaveRuim = true; throw new Error('chave do TMDB recusada'); }
   if (!r.ok) throw new Error('TMDB ' + r.status);
   return r.json();
 }
@@ -624,19 +639,18 @@ function candidatos(t){
   return lista.slice(0, 6);
 }
 function urlBusca(tipo, q, ano){
-  return TMDBAPI + 'search/' + tipo + '?api_key=' + encodeURIComponent(TMDB) +
-    '&language=pt-BR&include_adult=false&query=' + encodeURIComponent(q) +
+  return TMDBAPI + 'search/' + tipo +
+    '?language=pt-BR&include_adult=false&query=' + encodeURIComponent(q) +
     (ano ? ((tipo === 'movie' ? '&year=' : '&first_air_date_year=') + ano) : '');
 }
 
 async function detalharMeta(t, tipo, achado, consulta){
-  const d = await pegaJson(TMDBAPI + tipo + '/' + achado.id + '?api_key=' +
-    encodeURIComponent(TMDB) + '&language=pt-BR&append_to_response=credits');
+  const d = await pegaJson(TMDBAPI + tipo + '/' + achado.id +
+    '?language=pt-BR&append_to_response=credits');
   let sinopse = d.overview || '';
   if (!sinopse) {                                     // sem tradução: usa o original
     try {
-      const e = await pegaJson(TMDBAPI + tipo + '/' + achado.id + '?api_key=' +
-        encodeURIComponent(TMDB) + '&language=en-US');
+      const e = await pegaJson(TMDBAPI + tipo + '/' + achado.id + '?language=en-US');
       sinopse = e.overview || '';
     } catch(err){}
   }

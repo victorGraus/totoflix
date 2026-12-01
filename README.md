@@ -35,8 +35,10 @@ Gênero é escolhido por você no detalhe do título, nunca detectado.
 
 ## Sinopse (TMDB, opcional)
 
-Em ⚙ há um campo para a chave do TMDB (grátis, `themoviedb.org` → Configurações
-→ API → Developer). Com ela o app mostra sinopse em pt-BR, nota, duração,
+Em ⚙ há um campo para o TMDB (grátis, `themoviedb.org` → Configurações → API).
+Aquela página mostra dois valores e **os dois servem**: a "Chave da API"
+(32 caracteres hex, que o app põe na URL) ou o "Token de Leitura da API"
+(JWT longo, que o app manda no cabeçalho `Authorization: Bearer`). Com ela o app mostra sinopse em pt-BR, nota, duração,
 gêneros, elenco e usa o fundo do TMDB no destaque e no detalhe.
 
 São dois pedidos por título (busca + detalhe), guardados no aparelho para

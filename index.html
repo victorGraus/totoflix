@@ -259,7 +259,7 @@ h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v1.3.1';
+const VERSION = 'v1.3.2';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const THUMB = id => 'https://drive.google.com/thumbnail?id=' + id + '&sz=w780';
 const TMDBIMG = (tam, caminho) => 'https://image.tmdb.org/t/p/' + tam + caminho;
@@ -711,7 +711,8 @@ async function bombear(){
   const t = filaMeta.shift();
   ativos++;
   try { await buscarMeta(t); }
-  catch(e){ meta[t.id] = { ok:false, em:Date.now() }; console.warn('meta', t.nome, e.message); }
+  catch(e){ meta[t.id] = { ok:false, erro:true, em:Date.now() };   // tenta de novo na próxima vez
+            console.warn('meta', t.nome, e.message); }
   ativos--; pendentes.delete(t.id);
   guardarMeta(); pedirRedesenho();
   if (chaveRuim && !ativos) { filaMeta.length = 0; toast('Chave do TMDB recusada. Confira em ⚙.', 4000); }
@@ -722,7 +723,8 @@ function enfileirarMeta(lista){
   if (!TMDB || chaveRuim) return;
   for (const t of lista) {
     const m = meta[t.id];
-    if (m && (m.ok || Date.now() - m.em < 7 * 864e5)) continue;  // falhou: tenta de novo só em 7 dias
+    // "não achei" espera 7 dias; falha por erro (chave recusada, rede) é retentada sempre
+    if (m && (m.ok || (!m.erro && Date.now() - m.em < 7 * 864e5))) continue;
     if (pendentes.has(t.id)) continue;
     pendentes.add(t.id); filaMeta.push(t);
   }
@@ -1111,7 +1113,11 @@ $('#btSalvar').onclick = () => {
     .replace(/[?#].*$/,'');
   KEY = $('#inKey').value.trim();
   const tmdbNovo = $('#inTmdb').value.trim();
-  if (tmdbNovo !== TMDB) { TMDB = tmdbNovo; chaveRuim = false; }
+  if (tmdbNovo !== TMDB) {
+    TMDB = tmdbNovo; chaveRuim = false;
+    for (const k of Object.keys(meta)) if (!meta[k].ok) delete meta[k];  // chave nova: tenta tudo de novo
+    guardarMeta();
+  }
   store.setRaw(LS.folder, FOLDER);
   store.setRaw(LS.key, KEY);
   store.setRaw(LS.tmdb, TMDB);

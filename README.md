@@ -33,6 +33,20 @@ Regra: **a pasta é a unidade.** Nada é agrupado por metadado da internet.
 Vídeo solto numa categoria vira um título com o nome do arquivo.
 Gênero é escolhido por você no detalhe do título, nunca detectado.
 
+## Sinopse (TMDB, opcional)
+
+Em ⚙ há um campo para a chave do TMDB (grátis, `themoviedb.org` → Configurações
+→ API → Developer). Com ela o app mostra sinopse em pt-BR, nota, duração,
+gêneros, elenco e usa o fundo do TMDB no destaque e no detalhe.
+
+São dois pedidos por título (busca + detalhe), guardados no aparelho para
+sempre, em fila de dois por vez com recuo em 429. Sem a chave, tudo funciona
+igual, só sem sinopse.
+
+A imagem que você põe na pasta (`capa.jpg`) **sempre** tem prioridade sobre o
+pôster do TMDB. Se o TMDB errar o título, renomear a pasta com nome e ano
+resolve.
+
 ## Formato obrigatório
 
 MP4 com **vídeo H.264 e áudio AAC**. MKV não toca em navegador nenhum

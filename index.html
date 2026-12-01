@@ -69,6 +69,8 @@ h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
   position:relative;overflow:hidden;display:grid;place-items:center}
 .card .art.wide{width:100%;height:98px}
 .card .art em{font-style:normal;font-size:26px;opacity:.25}
+.card .art img,.item .th img{width:100%;height:100%;object-fit:cover;display:block}
+.row,.grid{content-visibility:auto}
 .card .t{font-size:12px;margin-top:6px;line-height:1.25;min-width:0;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .card .y{font-size:11px;color:var(--dim)}
@@ -100,8 +102,8 @@ h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
 
 /* lista de episódios / faixas */
 .item{display:flex;gap:11px;align-items:center;padding:9px 14px;min-width:0}
-.item .th{width:104px;height:59px;border-radius:7px;flex:0 0 auto;
-  background:var(--card) center/cover no-repeat}
+.item .th{width:104px;height:59px;border-radius:7px;flex:0 0 auto;overflow:hidden;
+  background:var(--card)}
 .item .tx{min-width:0;flex:1}
 .item .tx b{display:block;font-size:13px;font-weight:600;overflow:hidden;
   text-overflow:ellipsis;white-space:nowrap}
@@ -112,6 +114,22 @@ h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
 #detalhe .top .gr{position:absolute;inset:0;background:linear-gradient(0deg,#0b0b0f,transparent 70%)}
 #detalhe .meta{padding:0 14px}
 #detalhe h1{font-size:20px;margin:-14px 0 4px;position:relative}
+@media(min-width:620px){#detalhe .top{aspect-ratio:auto;height:min(46vh,380px)}
+  #detalhe h1{font-size:26px}}
+.linha{font-size:12px;color:var(--dim);margin:0 0 2px}
+@media(min-width:620px){
+  #detalhe .meta{max-width:860px}
+  .bigplay,#detalhe .ghost{max-width:320px}
+}
+.sinopse{font-size:14px;line-height:1.55;color:#dcdce4;margin:14px 0 0;
+  display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.sinopse.duas{-webkit-line-clamp:2;font-size:13px;margin:6px 0 10px;max-width:620px}
+.sinopse.aberta{-webkit-line-clamp:unset;display:block}
+.maisbt{font-size:12px;color:var(--dim);padding:6px 0;text-decoration:underline}
+.elenco{font-size:13px;color:#c9c9d4;margin:12px 0 0;line-height:1.5}
+.elenco span{color:var(--dim)}
+.aviso{font-size:13px;color:#ffb4b4;line-height:1.5;padding:10px 0;margin:0}
+.hero .ola{margin:0 0 2px;font-size:12px;color:#d9d9e2}
 .chips{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}
 .chip{background:#ffffff14;border-radius:999px;padding:5px 11px;font-size:12px}
 .chip.on{background:var(--fg);color:#111;font-weight:600}
@@ -191,6 +209,10 @@ h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
       <label>Chave da API do Google</label>
       <input id="inKey" placeholder="AIza..." autocomplete="off" spellcheck="false">
     </div>
+    <div class="field">
+      <label>Chave do TMDB (opcional — sinopse, pôster e elenco)</label>
+      <input id="inTmdb" placeholder="deixe vazio para não usar" autocomplete="off" spellcheck="false">
+    </div>
     <div class="field"><button class="btn" id="btSalvar">Salvar e carregar</button></div>
     <div class="field"><button class="ghost" id="btUpd">Procurar atualização do app</button></div>
     <div class="field"><button class="ghost" id="btInstalar">Instalar na tela de início</button></div>
@@ -233,9 +255,11 @@ h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v1.1.0';
+const VERSION = 'v1.2.0';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const THUMB = id => 'https://drive.google.com/thumbnail?id=' + id + '&sz=w780';
+const TMDBIMG = (tam, caminho) => 'https://image.tmdb.org/t/p/' + tam + caminho;
+const TMDBAPI = 'https://api.themoviedb.org/3/';
 const VIDEXT = ['mp4','m4v','mov','webm','mkv','avi','ts','m2ts','wmv','flv'];
 const SUBEXT = ['vtt','srt'];
 const OK_PLAY = ['mp4','m4v','mov','webm'];
@@ -246,7 +270,9 @@ const LS = {
   folder:'tf.folder',
   cat:   'tf.catalog',
   prog:  'tf.progress',
-  gen:   'tf.genres'
+  gen:   'tf.genres',
+  tmdb:  'tf.tmdb',
+  meta:  'tf.meta'
 };
 const store = {
   get(k,d){ try{ const v = localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } },
@@ -260,6 +286,8 @@ let FOLDER  = store.raw(LS.folder,'');
 let catalog = store.get(LS.cat,null);          // {titles:[...], builtAt}
 let progress= store.get(LS.prog,{});           // {videoId:{t,d,at}}
 let genres  = store.get(LS.gen,{});            // {titleId:'Ação'}
+let TMDB    = store.raw(LS.tmdb,'');           // chave do TMDB (opcional)
+let meta    = store.get(LS.meta,{});           // {titleId:{sinopse,elenco,...}}
 let current = null;                            // título aberto no detalhe
 
 /* ---------------- utilidades ---------------- */
@@ -423,7 +451,8 @@ function montar(raiz){
       id: no.id, pasta: no.nome, categoria: categoria,
       nome: c.nome || no.nome, ano: c.ano,
       tipo: serie ? 'serie' : 'filme',
-      arte: arteDe(no, todos[0]) || todos[0].id,
+      arte: arteDe(no, todos[0]) || null,     // imagem que ele mesmo pôs na pasta
+      arteVideo: todos[0].id,                 // quadro do vídeo, como última reserva
       temporadas: serie ? temps : null,
       eps: todos,
       criado: todos.map(e => e.criado).sort().slice(-1)[0] || ''
@@ -437,7 +466,7 @@ function montar(raiz){
     return {
       id: ep.id, pasta: no.nome, categoria: categoria,
       nome: c.nome || ep.arquivo, ano: c.ano,
-      tipo: serie ? 'serie' : 'filme', arte: ep.arte || ep.id,
+      tipo: serie ? 'serie' : 'filme', arte: ep.arte || null, arteVideo: ep.id,
       temporadas: serie ? [{ nome: ep.temporada ? 'Temporada ' + ep.temporada : 'Episódios',
                              num: ep.temporada, eps: [ep] }] : null,
       eps: [ep], criado: ep.criado
@@ -496,6 +525,7 @@ async function sincronizar(silencioso){
     catalog = montar(raiz);
     store.set(LS.cat, catalog);
     desenhar();
+    enfileirarMeta(catalog.titles);
     if (!silencioso) toast(catalog.titles.length + ' títulos · ' + acc.pedidos + ' pedidos ao Drive');
   } catch (e) {
     console.error(e);
@@ -503,6 +533,116 @@ async function sincronizar(silencioso){
       esc(e.message) + '<br><br>Confira o ID da pasta, a chave e se a pasta está' +
       ' compartilhada como <b>qualquer pessoa com o link — Leitor</b>.</div>';
   }
+}
+
+/* ---------------- metadados (TMDB) ----------------
+   Opcional: sem chave o app funciona igual, só sem sinopse.
+   Dois pedidos por título (busca + detalhe), guardados no aparelho para
+   sempre. Fila de 2 por vez, com recuo em 429 — mesma disciplina que o
+   TotoMusic precisou ter com o catálogo da Apple.                        */
+const filaMeta = [];
+const pendentes = new Set();
+let ativos = 0, chaveRuim = false, timerRedesenho = null;
+
+function nomeExibido(t){ const m = meta[t.id]; return (m && m.ok && m.nome) ? m.nome : t.nome; }
+function anoExibido(t){ const m = meta[t.id]; return (m && m.ok && m.ano) ? m.ano : t.ano; }
+
+/* Pôster: imagem que ele pôs na pasta → TMDB → quadro do vídeo. */
+function capaUrl(t){
+  if (t.arte) return THUMB(t.arte);
+  const m = meta[t.id];
+  if (m && m.ok && m.poster) return TMDBIMG('w342', m.poster);
+  return t.arteVideo ? THUMB(t.arteVideo) : '';
+}
+function fundoUrl(t){
+  const m = meta[t.id];
+  if (m && m.ok && m.fundo) return TMDBIMG('w1280', m.fundo);
+  return capaUrl(t);
+}
+function duracaoTxt(min){
+  if (!min) return '';
+  const h = Math.floor(min/60), r = min%60;
+  return h ? (h + 'h' + (r ? ' ' + r + 'min' : '')) : (r + 'min');
+}
+
+const espera = ms => new Promise(r => setTimeout(r, ms));
+
+async function pegaJson(url){
+  let r = await fetch(url);
+  if (r.status === 429) { await espera(2500); r = await fetch(url); }
+  if (r.status === 401) { chaveRuim = true; throw new Error('chave do TMDB inválida'); }
+  if (!r.ok) throw new Error('TMDB ' + r.status);
+  return r.json();
+}
+
+async function buscarMeta(t){
+  const tipo = t.tipo === 'serie' ? 'tv' : 'movie';
+  const q = encodeURIComponent(t.nome);
+  const base = TMDBAPI + 'search/' + tipo + '?api_key=' + encodeURIComponent(TMDB) +
+               '&language=pt-BR&include_adult=false&query=' + q;
+  let j = await pegaJson(base + (t.ano ?
+    ((tipo === 'movie' ? '&year=' : '&first_air_date_year=') + t.ano) : ''));
+  let achado = (j.results || [])[0];
+  if (!achado && t.ano) {                        // tenta de novo sem o ano
+    j = await pegaJson(base);
+    achado = (j.results || [])[0];
+  }
+  if (!achado) { meta[t.id] = { ok:false, em:Date.now() }; return; }
+
+  const d = await pegaJson(TMDBAPI + tipo + '/' + achado.id + '?api_key=' +
+    encodeURIComponent(TMDB) + '&language=pt-BR&append_to_response=credits');
+  let sinopse = d.overview || '';
+  if (!sinopse) {                                // sem tradução: usa o original
+    try {
+      const e = await pegaJson(TMDBAPI + tipo + '/' + achado.id + '?api_key=' +
+        encodeURIComponent(TMDB) + '&language=en-US');
+      sinopse = e.overview || '';
+    } catch(err){}
+  }
+  meta[t.id] = {
+    ok: true, em: Date.now(), tmdbId: achado.id, tipoTmdb: tipo,
+    nome: d.title || d.name || t.nome,
+    sinopse: sinopse,
+    ano: String(d.release_date || d.first_air_date || '').slice(0,4),
+    dur: d.runtime || (d.episode_run_time && d.episode_run_time[0]) || 0,
+    nota: d.vote_average ? Math.round(d.vote_average * 10) / 10 : 0,
+    generos: (d.genres || []).map(g => g.name).slice(0,3),
+    elenco: ((d.credits && d.credits.cast) || []).slice(0,5).map(c => c.name),
+    poster: d.poster_path || '', fundo: d.backdrop_path || ''
+  };
+}
+
+function guardarMeta(){ store.set(LS.meta, meta); }
+
+function pedirRedesenho(){
+  clearTimeout(timerRedesenho);
+  timerRedesenho = setTimeout(() => {
+    desenhar();
+    if (current && $('#detalhe').classList.contains('on')) abrirDetalhe(current.id);
+  }, 700);
+}
+
+async function bombear(){
+  if (chaveRuim || !filaMeta.length || ativos >= 2) return;
+  const t = filaMeta.shift();
+  ativos++;
+  try { await buscarMeta(t); }
+  catch(e){ meta[t.id] = { ok:false, em:Date.now() }; console.warn('meta', t.nome, e.message); }
+  ativos--; pendentes.delete(t.id);
+  guardarMeta(); pedirRedesenho();
+  if (chaveRuim && !ativos) { filaMeta.length = 0; toast('Chave do TMDB recusada. Confira em ⚙.', 4000); }
+  bombear();
+}
+
+function enfileirarMeta(lista){
+  if (!TMDB || chaveRuim) return;
+  for (const t of lista) {
+    const m = meta[t.id];
+    if (m && (m.ok || Date.now() - m.em < 7 * 864e5)) continue;  // falhou: tenta de novo só em 7 dias
+    if (pendentes.has(t.id)) continue;
+    pendentes.add(t.id); filaMeta.push(t);
+  }
+  bombear(); bombear();
 }
 
 /* ---------------- progresso ---------------- */
@@ -525,17 +665,18 @@ function progressoDoTitulo(t){
 function cardHTML(t, largo){
   const p = progressoDoTitulo(t);
   const pct = p && p.p.d ? Math.min(100, p.p.t / p.p.d * 100) : 0;
-  const art = t.arte ? 'style="background-image:url(' + THUMB(t.arte) + ')"' : '';
+  const url = capaUrl(t);
   const naoToca = t.eps.every(e => !e.tocavel);
+  const ano = anoExibido(t);
   return '<button class="card" data-id="' + t.id + '">' +
-    '<div class="art' + (largo ? ' wide' : '') + '" ' + art + '>' +
-      (t.arte ? '' : '<em>▶</em>') +
+    '<div class="art' + (largo ? ' wide' : '') + '">' +
+      (url ? '<img loading="lazy" decoding="async" alt="" src="' + url + '">' : '<em>▶</em>') +
       (naoToca ? '<span class="badge">converter</span>' :
         (t.tipo === 'serie' ? '<span class="badge">série</span>' : '')) +
       (pct ? '<span class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></span>' : '') +
     '</div>' +
-    '<div class="t">' + esc(t.nome) + '</div>' +
-    (t.ano ? '<div class="y">' + t.ano + '</div>' : '') +
+    '<div class="t">' + esc(nomeExibido(t)) + '</div>' +
+    (ano ? '<div class="y">' + esc(ano) + '</div>' : '') +
   '</button>';
 }
 function rowHTML(titulo, lista, largo){
@@ -573,14 +714,19 @@ function desenhar(){
   let html = '';
   if (destaque) {
     const p = progressoDoTitulo(destaque);
-    html += '<div class="hero" ' +
-      (destaque.arte ? 'style="background-image:url(' + THUMB(destaque.arte) + ')"' : '') + '>' +
+    const m = meta[destaque.id];
+    const fundo = fundoUrl(destaque);
+    html += '<div class="hero"' + (fundo ? ' style="background-image:url(' + fundo + ')"' : '') + '>' +
       '<div class="gr"></div><div class="in">' +
-        '<p>' + saudacao() + '</p>' +
-        '<h1>' + esc(destaque.nome) + '</h1>' +
-        '<p>' + [ p ? 'Faltam ' + hhmm((p.p.d||0) - p.p.t) : destaque.ano,
-                  destaque.tipo === 'serie' ? 'série' : null
-                ].filter(Boolean).join(' · ') + '</p>' +
+        '<p class="ola">' + saudacao() + '</p>' +
+        '<h1>' + esc(nomeExibido(destaque)) + '</h1>' +
+        '<p class="linha">' + [
+            p ? 'Faltam ' + hhmm((p.p.d||0) - p.p.t) : anoExibido(destaque),
+            destaque.tipo === 'serie' ? 'série' : (m && m.ok ? duracaoTxt(m.dur) : ''),
+            m && m.ok && m.nota ? '★ ' + m.nota : ''
+          ].filter(Boolean).join(' · ') + '</p>' +
+        (m && m.ok && m.sinopse ?
+          '<p class="sinopse duas">' + esc(m.sinopse) + '</p>' : '') +
         '<button class="play" data-id="' + destaque.id + '">▶ ' +
           (p ? 'Continuar' : 'Assistir') + '</button>' +
       '</div></div>';
@@ -619,20 +765,27 @@ function abrirDetalhe(id){
   if (!t) return;
   current = t;
   const p = progressoDoTitulo(t);
+  const m = meta[t.id];
+  const temMeta = m && m.ok;
   const gAtual = genres[t.id] || '';
   const naoToca = t.eps.filter(e => !e.tocavel);
+  const fundo = fundoUrl(t);
 
-  let h = '<div class="top" ' +
-    (t.arte ? 'style="background-image:url(' + THUMB(t.arte) + ')"' : '') +
+  let h = '<div class="top"' + (fundo ? ' style="background-image:url(' + fundo + ')"' : '') +
     '><div class="gr"></div></div><div class="meta">' +
-    '<h1>' + esc(t.nome) + '</h1>' +
-    '<p class="sub" style="margin:0 0 2px">' +
-      [t.ano, t.tipo === 'serie' ? (t.eps.length + (t.eps.length === 1 ? ' episódio' : ' episódios')) : null,
-       t.categoria, esc(t.pasta)].filter(Boolean).join(' · ') + '</p>';
+    '<h1>' + esc(nomeExibido(t)) + '</h1>' +
+    '<p class="linha">' + [
+        anoExibido(t),
+        t.tipo === 'serie'
+          ? (t.eps.length + (t.eps.length === 1 ? ' episódio' : ' episódios'))
+          : (temMeta ? duracaoTxt(m.dur) : ''),
+        temMeta && m.nota ? '★ ' + m.nota : '',
+        temMeta && m.generos.length ? m.generos.join(', ') : ''
+      ].filter(Boolean).join(' · ') + '</p>';
 
   if (naoToca.length === t.eps.length) {
-    h += '<p class="note" style="padding:10px 0;color:#ffb4b4">Este título está em formato que' +
-      ' navegador não toca (' + esc(ext(t.eps[0].arquivo).toUpperCase()) + ').' +
+    h += '<p class="aviso">Este título está em formato que navegador não toca (' +
+      esc(ext(t.eps[0].arquivo).toUpperCase()) + ').' +
       ' Converta para MP4 (H.264 + AAC) e substitua o arquivo na pasta.</p>';
   } else {
     const alvo = p ? p.ep : t.eps.find(e => e.tocavel);
@@ -641,6 +794,24 @@ function abrirDetalhe(id){
     if (p) h += '<button class="ghost" data-play="' + alvo.id + '" data-zero="1">' +
       'Começar do início</button>';
   }
+
+  if (temMeta && m.sinopse) {
+    h += '<p class="sinopse" id="sinopse">' + esc(m.sinopse) + '</p>' +
+         '<button class="maisbt" data-mais="1">mais</button>';
+  } else if (TMDB && !chaveRuim && (!m || pendentes.has(t.id))) {
+    h += '<p class="sub" style="margin:10px 0 0">Buscando a sinopse…</p>';
+  } else if (TMDB && m && !m.ok) {
+    h += '<p class="sub" style="margin:10px 0 0">Não achei este título no TMDB.' +
+         ' Renomear a pasta com o nome e o ano costuma resolver.</p>';
+  } else if (!TMDB) {
+    h += '<p class="sub" style="margin:10px 0 0">Para ver sinopse, coloque a chave do TMDB em ⚙.</p>';
+  }
+
+  if (temMeta && m.elenco.length) {
+    h += '<p class="elenco"><span>Elenco:</span> ' + esc(m.elenco.join(', ')) + '</p>';
+  }
+  h += '<p class="sub" style="margin:8px 0 0">Pasta: ' +
+       esc(t.categoria) + ' / ' + esc(t.pasta) + '</p>';
 
   h += '<h2 class="sec" style="margin-left:0">Gênero</h2><div class="chips">' +
     GENEROS.map(g => '<button class="chip' + (g === gAtual ? ' on' : '') +
@@ -652,9 +823,9 @@ function abrirDetalhe(id){
       h += '<h2 class="sec" style="margin-left:0">' + esc(tp.nome) + '</h2>';
       h += tp.eps.map(e => {
         const pe = progress[e.id];
+        const th = e.arte ? THUMB(e.arte) : THUMB(e.id);
         return '<div class="item" data-play="' + e.id + '">' +
-          '<div class="th" ' + (e.arte || e.id ? 'style="background-image:url(' +
-            THUMB(e.arte || e.id) + ')"' : '') + '></div>' +
+          '<div class="th"><img loading="lazy" decoding="async" alt="" src="' + th + '"></div>' +
           '<div class="tx"><b>' + esc(e.nome) + '</b><small>' +
             (e.temporada ? 'T' + e.temporada + 'E' + e.episodio + ' · ' : '') +
             (e.tamanho ? (e.tamanho/1073741824).toFixed(2) + ' GB' : '') +
@@ -668,6 +839,7 @@ function abrirDetalhe(id){
   $('#detalhe').innerHTML = h;
   abrir('detalhe');
   window.scrollTo(0,0);
+  enfileirarMeta([t]);          // se ainda não tem metadado, busca agora
 }
 
 /* ---------------- player ---------------- */
@@ -774,6 +946,13 @@ document.addEventListener('click', ev => {
   if (card) { abrirDetalhe(card.dataset.id); return; }
   const pl = ev.target.closest('[data-play]');
   if (pl) { tocar(pl.dataset.play, pl.hasAttribute('data-zero')); return; }
+  const mb = ev.target.closest('[data-mais]');
+  if (mb) {
+    const sin = $('#sinopse');
+    if (sin) { const aberta = sin.classList.toggle('aberta');
+               mb.textContent = aberta ? 'menos' : 'mais'; }
+    return;
+  }
   const g = ev.target.closest('[data-gen]');
   if (g && current) {
     const val = g.dataset.gen;
@@ -819,21 +998,26 @@ document.addEventListener('visibilitychange', () => {
 $('#ver').textContent = VERSION;
 $('#inFolder').value = FOLDER;
 $('#inKey').value = KEY;
+$('#inTmdb').value = TMDB;
 
 $('#btSalvar').onclick = () => {
   FOLDER = $('#inFolder').value.trim()
     .replace(/^https?:\/\/drive\.google\.com\/drive\/folders\//,'')
     .replace(/[?#].*$/,'');
   KEY = $('#inKey').value.trim();
+  const tmdbNovo = $('#inTmdb').value.trim();
+  if (tmdbNovo !== TMDB) { TMDB = tmdbNovo; chaveRuim = false; }
   store.setRaw(LS.folder, FOLDER);
   store.setRaw(LS.key, KEY);
+  store.setRaw(LS.tmdb, TMDB);
   $('#inFolder').value = FOLDER;
   abrir('inicio');
   sincronizar(false);
 };
 $('#btLimpar').onclick = () => {
-  localStorage.removeItem(LS.cat); catalog = null;
-  toast('Catálogo limpo. Toque em ⟳.');
+  localStorage.removeItem(LS.cat); localStorage.removeItem(LS.meta);
+  catalog = null; meta = {}; pendentes.clear(); filaMeta.length = 0; chaveRuim = false;
+  toast('Catálogo e sinopses limpos. Toque em ⟳.');
   desenhar();
 };
 $('#btUpd').onclick = async () => {
@@ -877,6 +1061,7 @@ if (!KEY || !FOLDER) {
   $('#inicio').innerHTML = '<div class="empty">Preencha o ID da pasta e a chave da API em ⚙.</div>';
 } else if (catalog) {
   desenhar();
+  enfileirarMeta(catalog.titles);
   sincronizar(true);          // atualiza em segundo plano
 } else {
   sincronizar(false);

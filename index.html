@@ -259,7 +259,7 @@ h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v1.3.2';
+const VERSION = 'v1.4.0';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const THUMB = id => 'https://drive.google.com/thumbnail?id=' + id + '&sz=w780';
 const TMDBIMG = (tam, caminho) => 'https://image.tmdb.org/t/p/' + tam + caminho;
@@ -605,8 +605,15 @@ function fichas(x){
   return semAcento(x).toLowerCase().replace(/[^a-z0-9 ]/g,' ')
          .split(/\s+/).filter(w => w.length > 1);
 }
+/* Artigos e preposições não contam: sem isso "The Lest of" casava com
+   "Rise of the Nazis" só por causa de "the" e "of". */
+const VAZIAS = new Set(['the','of','a','an','and','or','to','in','on','at','for',
+  'o','os','as','um','uma','uns','umas','de','do','da','dos','das','e','em',
+  'no','na','nos','nas','ao','aos','com','por','para','que','el','la','los',
+  'las','le','les','du','des','der','die','das2','il','lo','eu','me','my']);
+function significativas(x){ return fichas(x).filter(w => !VAZIAS.has(w)); }
 function parecido(consulta, titulo){
-  const a = fichas(consulta), b = new Set(fichas(titulo));
+  const a = significativas(consulta), b = new Set(significativas(titulo));
   if (!a.length) return 0;
   return a.filter(w => b.has(w)).length / a.length;
 }
@@ -620,9 +627,13 @@ function nomeDoArquivo(t){
 }
 function candidatos(t){
   const lista = [];
-  const add = (q, ano) => {
+  const add = (q, ano, exigeDuas) => {
     q = String(q||'').trim();
-    if (q.length >= 3 && !lista.some(c => c.q === q && c.ano === ano)) lista.push({q:q, ano:ano});
+    ano = ano || null;
+    if (q.length < 3) return;
+    if (exigeDuas && significativas(q).length < 2) return;   // "The Lest of" não serve de consulta
+    if (lista.some(c => c.q === q && c.ano === ano)) return;
+    lista.push({q:q, ano:ano});
   };
   add(t.nome, t.ano); add(t.nome, null);
   const doArq = nomeDoArquivo(t);
@@ -630,11 +641,11 @@ function candidatos(t){
   const p = t.nome.split(/\s+/).filter(Boolean);
   for (let i = 1; i < p.length - 1; i++) {            // tira palavras do início
     const q = p.slice(i).join(' ');
-    if (q.length >= 8) add(q, t.ano);
+    if (q.length >= 8) add(q, t.ano, true);
   }
   for (let i = p.length - 1; i > 1; i--) {            // e depois do fim
     const q = p.slice(0, i).join(' ');
-    if (q.length >= 8) add(q, t.ano);
+    if (q.length >= 8) add(q, t.ano, true);
   }
   return lista.slice(0, 6);
 }
@@ -674,8 +685,9 @@ async function buscarMeta(t){
     const achado = (j.results || []).find(x => {
       const titulo = x.title || x.name || '';
       const ano = String(x.release_date || x.first_air_date || '').slice(0,4);
-      if (t.ano && ano === t.ano) return true;        // ano bate: é ele
-      return parecido(c.q, titulo) >= 0.6;            // ou as palavras batem
+      const p = parecido(c.q, titulo);
+      if (t.ano && ano === t.ano) return p >= 0.5;    // ano bate e metade das palavras
+      return p >= 0.75;                               // sem ano, exige quase tudo
     });
     if (achado) { await detalharMeta(t, tipo, achado, c.q); return; }
   }

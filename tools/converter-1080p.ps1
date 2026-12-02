@@ -17,7 +17,7 @@ param(
   [string]$Temp          = "D:\conv-tmp",
   [int]   $Limite        = 0,       # 0 = todos
   [int]   $Altura        = 1080,
-  [switch]$AudioEstereo,            # por padrão mantém 5.1
+  [switch]$Audio51,                # por padrao o audio sai em estereo
   [switch]$BaixarAntes              # baixa o arquivo inteiro em vez de ler pela rede
 )
 
@@ -125,8 +125,10 @@ $codecV = switch ($encoder) {
   default      { @("-c:v","libx264","-preset","veryfast","-crf","22",
                    "-maxrate","8M","-bufsize","16M") }
 }
-$codecA = if ($AudioEstereo) { @("-c:a","aac","-ac","2","-b:a","192k") }
-          else               { @("-c:a","aac","-b:a","384k") }
+# Estereo por padrao: o Chromium da webOS nao decodifica AAC multicanal, e um
+# arquivo com audio 5.1 e recusado inteiro, mesmo com o video perfeito.
+$codecA = if ($Audio51) { @("-c:a","aac","-b:a","384k") }
+          else          { @("-c:a","aac","-ac","2","-b:a","192k") }
 
 Write-Host "`n== lendo a pasta de origem =="
 # Exclui o que ja foi convertido: origem e destino podem ser a mesma pasta,

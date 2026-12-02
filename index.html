@@ -339,7 +339,7 @@ html.tv .card,html.tv .item{scroll-margin:120px}
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v1.8.0';
+const VERSION = 'v1.9.0';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const THUMB = (id, larg) => 'https://drive.google.com/thumbnail?id=' + id +
   '&sz=w' + (larg || 400);     // cartaz pequeno não precisa de 780px de largura
@@ -1384,6 +1384,30 @@ if ('serviceWorker' in navigator) {
     if (!recarregou) { recarregou = true; location.reload(); }
   });
 }
+
+/* ---------------- configuração entregue pelo app da TV ----------------
+   Digitar chave de API no controle remoto é inviável, então o .ipk abre o
+   app com #cfg=<base64 do json>. Vai no FRAGMENTO de propósito: fragmento
+   não é enviado ao servidor nem entra no cabeçalho Referer. É lido uma vez,
+   gravado no aparelho e apagado do endereço em seguida.                 */
+(function configDaURL(){
+  const m = /[#&]cfg=([^&]+)/.exec(location.hash || '');
+  if (!m) return;
+  try {
+    const cru = decodeURIComponent(escape(atob(decodeURIComponent(m[1]))));
+    const c = JSON.parse(cru);
+    if (c.f) { FOLDER = String(c.f); store.setRaw(LS.folder, FOLDER); }
+    if (c.k) { KEY    = String(c.k); store.setRaw(LS.key, KEY); }
+    if (c.t) { TMDB   = String(c.t); store.setRaw(LS.tmdb, TMDB); }
+    const campoF = $('#inFolder'), campoK = $('#inKey'), campoT = $('#inTmdb');
+    if (campoF) campoF.value = FOLDER;
+    if (campoK) campoK.value = KEY;
+    if (campoT) campoT.value = TMDB;
+  } catch (e) { console.warn('cfg inválida', e); }
+  // tira do endereço para não ficar no histórico da TV
+  try { history.replaceState(null, '', location.pathname + location.search); }
+  catch (e) { location.hash = ''; }
+})();
 
 /* ---------------- início ---------------- */
 if (!KEY || !FOLDER) {

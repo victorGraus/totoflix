@@ -24,7 +24,24 @@ APP_ID  = 'com.victorgraus.totoflix'
 VERSAO  = '1.8.0'
 TITULO  = 'TotoFlix'
 VENDOR  = 'victorGraus'
-ENDERECO = 'https://victorgraus.github.io/totoflix/?tv=1'
+BASE     = 'https://victorgraus.github.io/totoflix/?tv=1'
+
+# Configuração opcional, para a TV já abrir pronta: webos/config.local.json
+# com {"f": id da pasta, "k": chave do Drive, "t": chave do TMDB}.
+# Esse arquivo NÃO vai para o repositório (ver .gitignore), e o .ipk gerado
+# com ele carrega as suas chaves — não publique esse pacote.
+# Vai no fragmento (#) de propósito: fragmento não é enviado ao servidor.
+def _endereco():
+    caminho = os.path.join(AQUI, 'config.local.json')
+    if not os.path.exists(caminho):
+        return BASE
+    import base64
+    cfg = json.load(open(caminho, encoding='utf-8'))
+    cru = json.dumps({k: cfg[k] for k in ('f', 'k', 't') if cfg.get(k)},
+                     separators=(',', ':'))
+    return BASE + '#cfg=' + base64.b64encode(cru.encode('utf-8')).decode('ascii')
+
+ENDERECO = None   # definido no main(), depois que AQUI existe
 SAIDA   = os.path.join(RAIZ, 'TotoFlix.ipk')
 
 APPINFO = {
@@ -52,7 +69,7 @@ PACKAGEINFO = {
     "version": VERSAO,
 }
 
-REDIRECT = """<!DOCTYPE html>
+REDIRECT_MODELO = """<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <title>TotoFlix</title>
 <style>
@@ -76,7 +93,11 @@ REDIRECT = """<!DOCTYPE html>
     setTimeout(ir, 150);
   }
 </script></body></html>
-""".replace('__URL__', ENDERECO)
+"""
+
+
+def redirect():
+    return REDIRECT_MODELO.replace('__URL__', _endereco())
 
 
 def cabecalho_ar(nome, tamanho, mtime):
@@ -128,7 +149,7 @@ def main():
     icone  = open(os.path.join(AQUI, 'icon.png'), 'rb').read()
     grande = open(os.path.join(AQUI, 'largeIcon.png'), 'rb').read()
     appinfo = (json.dumps(APPINFO, indent=2, ensure_ascii=False) + '\n').encode('utf-8')
-    indice  = REDIRECT.encode('utf-8')
+    indice  = redirect().encode('utf-8')
     pacote  = (json.dumps(PACKAGEINFO, indent=2, ensure_ascii=False) + '\n').encode('utf-8')
 
     itens = [
@@ -163,7 +184,9 @@ def main():
         ('control.tar.gz', ctrl),
         ('data.tar.gz', data),
     ], mtime)
-    print('gerado:', SAIDA, os.path.getsize(SAIDA), 'bytes')
+    com_chaves = os.path.exists(os.path.join(AQUI, 'config.local.json'))
+    print('gerado:', SAIDA, os.path.getsize(SAIDA), 'bytes',
+          '(com chaves embutidas — nao publique)' if com_chaves else '(sem chaves)')
 
 
 if __name__ == '__main__':

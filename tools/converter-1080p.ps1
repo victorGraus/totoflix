@@ -145,13 +145,22 @@ foreach ($nome in $arquivos) {
   try { $existe = (rclone lsf @rcQ "$Destino/$nomeOut" 2>$null) } catch { $existe = $null }
   if ($existe) { Write-Host "`n-- ja no destino, pulando: $base"; $pulados++; continue }
 
+  # Se a conversao ja foi feita numa execucao anterior, so falta enviar.
+  if ((Test-Path -LiteralPath $saida) -and ((Get-Item -LiteralPath $saida).Length -gt 10MB)) {
+    Write-Host "`n=== ja convertido, enviando: $base"
+    rclone copy @rcQ $saida $Destino --progress
+    Remove-Item -LiteralPath $saida -Force
+    if (Test-Path -LiteralPath $entrada) { Remove-Item -LiteralPath $entrada -Force }
+    $feitos++; continue
+  }
+
   if ($BaixarAntes) {
     Write-Host "`n=== baixando: $nome"
     rclone copy @rcQ --drive-root-folder-id $PastaOrigemId "gdrive:$nome" $Temp --progress
-    if (-not (Test-Path $entrada)) { Write-Host "!!! download falhou: $nome" -ForegroundColor Red; $falhas++; continue }
+    if (-not (Test-Path -LiteralPath $entrada)) { Write-Host "!!! download falhou: $nome" -ForegroundColor Red; $falhas++; continue }
     $fonte = $entrada
   } else {
-    if (Test-Path $entrada) { $fonte = $entrada }    # sobra de uma execucao anterior
+    if (Test-Path -LiteralPath $entrada) { $fonte = $entrada }    # sobra de uma execucao anterior
     else { $fonte = "http://127.0.0.1:$porta/" + [uri]::EscapeDataString($nome) }
     Write-Host "`n=== lendo pela rede: $nome"
   }
@@ -167,19 +176,19 @@ foreach ($nome in $arquivos) {
   & ffmpeg -nostdin -v warning -stats -y @rede -i $fonte -map 0:v:0 -map 0:a:0 -vf $vf `
       @codecV @codecA -movflags +faststart $saida
 
-  if (Test-Path $saida) {
+  if (Test-Path -LiteralPath $saida) {
     # legenda em portugues, se houver embutida: o app le .srt ao lado do video
     $srt = Join-Path $Temp "$base [1080p].pt.srt"
     & ffmpeg -nostdin -v error -y @rede -i $fonte "-map" "0:s:m:language:por?" $srt 2>$null
-    if ((Test-Path $srt) -and (Get-Item $srt).Length -gt 100) {
+    if ((Test-Path -LiteralPath $srt) -and (Get-Item -LiteralPath $srt).Length -gt 100) {
       rclone copy @rcQ $srt $Destino
-      Remove-Item $srt -Force
-    } elseif (Test-Path $srt) { Remove-Item $srt -Force }
+      Remove-Item -LiteralPath $srt -Force
+    } elseif (Test-Path -LiteralPath $srt) { Remove-Item -LiteralPath $srt -Force }
 
     Write-Host "=== enviando para o Drive"
     rclone copy @rcQ $saida $Destino --progress
-    Remove-Item $saida -Force
-    if (Test-Path $entrada) { Remove-Item $entrada -Force }
+    Remove-Item -LiteralPath $saida -Force
+    if (Test-Path -LiteralPath $entrada) { Remove-Item -LiteralPath $entrada -Force }
     $feitos++
   } else {
     Write-Host "!!! conversao falhou: $base" -ForegroundColor Red

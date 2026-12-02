@@ -231,8 +231,10 @@ nav button:focus-visible,.iconbtn:focus-visible,.bigplay:focus-visible,
     <div class="field"><button class="ghost" id="btInstalar">Instalar na tela de início</button></div>
     <div class="field"><button class="ghost" id="btLimpar">Limpar catálogo guardado</button></div>
     <p class="note">Versão <b id="ver"></b> · a chave e o ID ficam só neste aparelho.</p>
-    <p class="note" style="margin-top:10px">Formatos que tocam: <b>MP4 com vídeo H.264 e áudio AAC</b>.
-      MKV não toca em navegador nenhum; AC3, EAC3 e DTS não tocam no iPhone.</p>
+    <p class="note" style="margin-top:10px">O app tenta tocar qualquer arquivo e deixa o
+      navegador decidir. <b>MKV toca no Chrome</b> quando os codecs de dentro são suportados,
+      mas <b>não toca no Safari nem no iPhone</b>. Áudio AC-3, E-AC-3 e DTS não tocam no Chrome.
+      O que falhar fica marcado como "não tocou" só neste aparelho.</p>
   </section>
 </main>
 
@@ -268,7 +270,7 @@ nav button:focus-visible,.iconbtn:focus-visible,.bigplay:focus-visible,
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v1.6.0';
+const VERSION = 'v1.7.0';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const THUMB = (id, larg) => 'https://drive.google.com/thumbnail?id=' + id +
   '&sz=w' + (larg || 400);     // cartaz pequeno não precisa de 780px de largura
@@ -276,7 +278,9 @@ const TMDBIMG = (tam, caminho) => 'https://image.tmdb.org/t/p/' + tam + caminho;
 const TMDBAPI = 'https://api.themoviedb.org/3/';
 const VIDEXT = ['mp4','m4v','mov','webm','mkv','avi','ts','m2ts','wmv','flv'];
 const SUBEXT = ['vtt','srt'];
-const OK_PLAY = ['mp4','m4v','mov','webm'];
+/* Nada de decidir por extensão: o Chrome toca MKV quando os codecs de
+   dentro são suportados, e o Safari não toca nem alguns MP4. Quem decide é
+   o próprio navegador, e o que ele recusar fica marcado por aparelho.     */
 const ART_NAMES = ['capa','cover','poster','folder','front','backdrop','fanart','album','artwork'];
 
 const LS = {
@@ -285,6 +289,7 @@ const LS = {
   cat:   'tf.catalog',
   prog:  'tf.progress',
   gen:   'tf.genres',
+  sem:   'tf.semsuporte',
   tmdb:  'tf.tmdb',
   meta:  'tf.meta'
 };
@@ -302,6 +307,8 @@ let progress= store.get(LS.prog,{});           // {videoId:{t,d,at}}
 let genres  = store.get(LS.gen,{});            // {titleId:'Ação'}
 let TMDB    = store.raw(LS.tmdb,'');           // chave do TMDB (opcional)
 let meta    = store.get(LS.meta,{});           // {titleId:{sinopse,elenco,...}}
+let semSuporte = store.get(LS.sem,{});         // {epId:true} recusados POR ESTE aparelho
+const podeTocar = ep => !semSuporte[ep.id];
 let current = null;                            // título aberto no detalhe
 
 /* ---------------- utilidades ---------------- */
@@ -314,7 +321,7 @@ const isVideo = f => (f.mimeType||'').startsWith('video/') || VIDEXT.includes(ex
 const isImage = f => (f.mimeType||'').startsWith('image/');
 const isSub   = f => SUBEXT.includes(ext(f.name));
 const isFolder= f => f.mimeType === 'application/vnd.google-apps.folder';
-const playable= f => OK_PLAY.includes(ext(f.name));
+
 
 function toast(msg,ms){
   const d = document.createElement('div');
@@ -428,8 +435,7 @@ function montar(raiz){
         tamanho: +(v.size||0), criado: v.criado || v.createdTime || '',
         temporada: n ? n.s : null, episodio: n ? n.e : null,
         legendas: no.arquivos.filter(isSub).map(s => ({id:s.id, nome:s.name})),
-        arte: arteDe(no, v),
-        tocavel: playable(v)
+        arte: arteDe(no, v)
       };
     }).sort((a,b) =>
       (a.temporada||0)-(b.temporada||0) ||
@@ -786,12 +792,12 @@ function cardHTML(t, largo){
   const p = progressoDoTitulo(t);
   const pct = p && p.p.d ? Math.min(100, p.p.t / p.p.d * 100) : 0;
   const url = capaUrl(t);
-  const naoToca = t.eps.every(e => !e.tocavel);
+  const naoToca = t.eps.every(e => !podeTocar(e));
   const ano = anoExibido(t);
   return '<button class="card" data-id="' + t.id + '">' +
     '<div class="art' + (largo ? ' wide' : '') + '">' +
       (url ? '<img loading="lazy" decoding="async" alt="" src="' + url + '">' : '<em>▶</em>') +
-      (naoToca ? '<span class="badge">converter</span>' :
+      (naoToca ? '<span class="badge">não tocou</span>' :
         (t.tipo === 'serie' ? '<span class="badge">série</span>' : '')) +
       (pct ? '<span class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></span>' : '') +
     '</div>' +
@@ -895,7 +901,7 @@ function abrirDetalhe(id){
   const m = meta[t.id];
   const temMeta = m && m.ok;
   const gAtual = genres[t.id] || '';
-  const naoToca = t.eps.filter(e => !e.tocavel);
+  const naoToca = t.eps.filter(e => !podeTocar(e));
   const fundo = fundoUrl(t);
 
   let h = '<div class="top"' + (fundo ? ' style="background-image:url(' + fundo + ')"' : '') +
@@ -911,11 +917,13 @@ function abrirDetalhe(id){
       ].filter(Boolean).join(' · ') + '</p>';
 
   if (naoToca.length === t.eps.length) {
-    h += '<p class="aviso">Este título está em formato que navegador não toca (' +
-      esc(ext(t.eps[0].arquivo).toUpperCase()) + ').' +
-      ' Converta para MP4 (H.264 + AAC) e substitua o arquivo na pasta.</p>';
+    h += '<p class="aviso">Este navegador recusou o arquivo (' +
+      esc(ext(t.eps[0].arquivo).toUpperCase()) + '). Costuma ser o áudio em AC-3,' +
+      ' E-AC-3 ou DTS, ou o vídeo em HEVC sem suporte aqui.' +
+      ' Em outro aparelho pode tocar normalmente.</p>' +
+      '<button class="ghost" data-tentar="1">Tentar assim mesmo</button>';
   } else {
-    const alvo = p ? p.ep : t.eps.find(e => e.tocavel);
+    const alvo = p ? p.ep : (t.eps.find(podeTocar) || t.eps[0]);
     h += '<button class="bigplay" data-play="' + alvo.id + '">▶ ' +
       (p ? 'Continuar de ' + hhmm(p.p.t) : 'Assistir') + '</button>';
     if (p) h += '<button class="ghost" data-play="' + alvo.id + '" data-zero="1">' +
@@ -960,7 +968,7 @@ function abrirDetalhe(id){
             (e.temporada ? 'T' + e.temporada + 'E' + e.episodio + ' · ' : '') +
             (e.tamanho ? (e.tamanho/1073741824).toFixed(2) + ' GB' : '') +
             (pe ? ' · faltam ' + hhmm((pe.d||0) - pe.t) : '') +
-            (e.tocavel ? '' : ' · precisa converter') +
+            (podeTocar(e) ? '' : ' · recusado neste aparelho') +
           '</small></div></div>';
       }).join('');
     });
@@ -1030,10 +1038,6 @@ function tocar(epId, doZero){
   if (!t) return;
   const ep = t.eps.find(e => e.id === epId);
   if (!ep) return;
-  if (!ep.tocavel) {
-    toast('Formato ' + ext(ep.arquivo).toUpperCase() + ' não toca no navegador. Converta para MP4.', 4200);
-    return;
-  }
   atual = { ep:ep, titulo:t };
   const v = $('#vid');
   v.src = API + '/' + ep.id + '?alt=media&key=' + encodeURIComponent(KEY);
@@ -1076,6 +1080,13 @@ document.addEventListener('click', ev => {
   if (card) { abrirDetalhe(card.dataset.id); return; }
   const pl = ev.target.closest('[data-play]');
   if (pl) { tocar(pl.dataset.play, pl.hasAttribute('data-zero')); return; }
+  const tt = ev.target.closest('[data-tentar]');
+  if (tt && current) {
+    current.eps.forEach(e => delete semSuporte[e.id]);
+    store.set(LS.sem, semSuporte);
+    abrirDetalhe(current.id);
+    return;
+  }
   const bb = ev.target.closest('[data-buscar]');
   if (bb && current) {
     const campo = $('#qtmdb');
@@ -1134,7 +1145,15 @@ $('#vid').addEventListener('ended', () => {
 });
 $('#vid').addEventListener('error', () => {
   if (!atual) return;
-  toast('O navegador recusou este arquivo. Provável codec incompatível (precisa H.264 + AAC).', 5000);
+  const e = $('#vid').error, codigo = e ? e.code : 0;
+  if (codigo === 3 || codigo === 4) {          // decodificação ou formato
+    semSuporte[atual.ep.id] = true;
+    store.set(LS.sem, semSuporte);
+    toast('Este aparelho não decodifica ' + ext(atual.ep.arquivo).toUpperCase() +
+          ' com esses codecs. Marquei o episódio.', 5000);
+  } else {
+    toast('Falha ao carregar o vídeo (código ' + codigo + '). Pode ser a rede.', 4500);
+  }
 });
 document.addEventListener('visibilitychange', () => {
   const v = $('#vid');

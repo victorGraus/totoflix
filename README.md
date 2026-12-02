@@ -55,20 +55,29 @@ encurtadas. Um resultado só é aceito se o ano bater ou se as palavras baterem
 em pelo menos 60%. Se ainda assim errar, o detalhe tem "não é este título" e
 um campo para você escrever o nome e buscar de novo.
 
-## Formato obrigatório
+## Formatos
 
-MP4 com **vídeo H.264 e áudio AAC**. MKV não toca em navegador nenhum
-(nem Chrome); AC3, EAC3 e DTS não tocam no iPhone. Títulos em formato
-incompatível aparecem com o selo "converter" e sem botão de play.
+O app não decide por extensão: ele tenta tocar e deixa o navegador recusar.
+O que for recusado fica marcado como "não tocou" **naquele aparelho**, e o
+detalhe tem um botão para tentar de novo.
 
-Conversão sem perder qualidade de imagem (remux + áudio):
+- **MKV toca no Chrome** quando os codecs de dentro são suportados. Não toca
+  no Safari nem no iPhone.
+- Áudio **AC-3, E-AC-3 (DDP), Atmos e DTS** não tocam no Chrome em nenhum
+  container. Áudio AAC toca em tudo.
+- **HEVC/H.265** depende do decodificador do aparelho: o Chrome no Windows
+  costuma tocar com aceleração de hardware; o iPhone toca.
+- **H.264 + AAC em MP4** é o único combo que toca em todo lugar.
+
+Para converter sem reencodar o vídeo (rápido, sem perda de imagem):
 
 ```
-ffmpeg -i entrada.mkv -map 0:v:0 -map 0:a -c:v copy -c:a aac -b:a 256k \
+ffmpeg -i entrada.mkv -map 0:v:0 -map 0:a:0 -c:v copy -c:a aac -b:a 192k \
        -movflags +faststart saida.mp4
 ```
 
 `-movflags +faststart` é obrigatório: sem ele o seek por `Range` não funciona.
+Se o vídeo também precisar virar H.264: `-c:v h264_nvenc -preset p5 -cq 23`.
 
 ## Limites herdados do TotoMusic
 

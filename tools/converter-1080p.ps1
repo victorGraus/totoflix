@@ -17,7 +17,8 @@ param(
   [string]$Temp          = "D:\conv-tmp",
   [int]   $Limite        = 0,       # 0 = todos
   [int]   $Altura        = 1080,
-  [switch]$AudioEstereo             # por padrão mantém 5.1
+  [switch]$AudioEstereo,            # por padrão mantém 5.1
+  [switch]$BaixarAntes              # baixa o arquivo inteiro em vez de ler pela rede
 )
 
 # NAO usar "Stop" aqui: o rclone escreve avisos (NOTICE) na saida de erro, e o
@@ -83,6 +84,26 @@ Write-Host ("  zscale (HDR):  " + $(if ($temZscale) { "sim" } else { "nao - HDR 
 
 New-Item -ItemType Directory -Force -Path $Temp | Out-Null
 
+# Por padrao o ffmpeg le o arquivo direto do Drive, por um servidor HTTP local
+# que o rclone levanta. Assim nao existe etapa de download: a conversao comeca
+# na hora, nao ocupa 10 GB de disco, e uma queda de rede nao joga fora o que
+# ja foi baixado. Use -BaixarAntes para voltar ao modo antigo.
+$porta = 8085
+$servidor = $null
+if (-not $BaixarAntes) {
+  Write-Host "`n== subindo o servidor local do rclone (porta $porta) =="
+  $servidor = Start-Process -FilePath "rclone" -PassThru -WindowStyle Hidden -ArgumentList @(
+    "serve","http","--addr","127.0.0.1:$porta","--read-only",
+    "--drive-root-folder-id",$PastaOrigemId,"--log-level","ERROR","gdrive:")
+  Start-Sleep -Seconds 4
+  if ($servidor.HasExited) {
+    Write-Host "  nao subiu; voltando para o modo de baixar antes" -ForegroundColor Yellow
+    $servidor = $null; $BaixarAntes = $true
+  } else {
+    Write-Host "  ok (pid $($servidor.Id))"
+  }
+}
+
 # Filtros. O tonemap so entra em arquivo HDR: sem ele a imagem sai acinzentada.
 $fSimples = "scale=-2:${Altura},format=yuv420p"
 $fTonemap = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709," +
@@ -117,22 +138,32 @@ foreach ($nome in $arquivos) {
   try { $existe = (rclone lsf @rcQ "$Destino/$nomeOut" 2>$null) } catch { $existe = $null }
   if ($existe) { Write-Host "`n-- ja no destino, pulando: $base"; $pulados++; continue }
 
-  Write-Host "`n=== baixando: $nome"
-  rclone copy @rcQ --drive-root-folder-id $PastaOrigemId "gdrive:$nome" $Temp --progress
-  if (-not (Test-Path $entrada)) { Write-Host "!!! download falhou: $nome" -ForegroundColor Red; $falhas++; continue }
+  if ($BaixarAntes) {
+    Write-Host "`n=== baixando: $nome"
+    rclone copy @rcQ --drive-root-folder-id $PastaOrigemId "gdrive:$nome" $Temp --progress
+    if (-not (Test-Path $entrada)) { Write-Host "!!! download falhou: $nome" -ForegroundColor Red; $falhas++; continue }
+    $fonte = $entrada
+  } else {
+    if (Test-Path $entrada) { $fonte = $entrada }    # sobra de uma execucao anterior
+    else { $fonte = "http://127.0.0.1:$porta/" + [uri]::EscapeDataString($nome) }
+    Write-Host "`n=== lendo pela rede: $nome"
+  }
 
-  $trc = (& ffprobe -v error -select_streams v:0 -show_entries stream=color_transfer -of csv=p=0 $entrada)
+  $trc = (& ffprobe -v error -select_streams v:0 -show_entries stream=color_transfer -of csv=p=0 $fonte)
   $ehHdr = ($trc -eq "smpte2084" -or $trc -eq "arib-std-b67")
   $vf = if ($ehHdr -and $temZscale) { $fTonemap } else { $fSimples }
   Write-Host ("=== convertendo: $base   (HDR: " + $(if ($ehHdr) { "sim" } else { "nao" }) + ")")
 
-  & ffmpeg -nostdin -v warning -stats -y -i $entrada -map 0:v:0 -map 0:a:0 -vf $vf `
+  # reconexao: numa leitura de 1 hora pela rede, um soluco nao pode matar tudo
+  $rede = if ($fonte -like "http*") { @("-reconnect","1","-reconnect_streamed","1",
+                                        "-reconnect_delay_max","30") } else { @() }
+  & ffmpeg -nostdin -v warning -stats -y @rede -i $fonte -map 0:v:0 -map 0:a:0 -vf $vf `
       @codecV @codecA -movflags +faststart $saida
 
   if (Test-Path $saida) {
     # legenda em portugues, se houver embutida: o app le .srt ao lado do video
     $srt = Join-Path $Temp "$base [1080p].pt.srt"
-    & ffmpeg -nostdin -v error -y -i $entrada "-map" "0:s:m:language:por?" $srt 2>$null
+    & ffmpeg -nostdin -v error -y @rede -i $fonte "-map" "0:s:m:language:por?" $srt 2>$null
     if ((Test-Path $srt) -and (Get-Item $srt).Length -gt 100) {
       rclone copy @rcQ $srt $Destino
       Remove-Item $srt -Force
@@ -140,7 +171,8 @@ foreach ($nome in $arquivos) {
 
     Write-Host "=== enviando para o Drive"
     rclone copy @rcQ $saida $Destino --progress
-    Remove-Item $entrada, $saida -Force
+    Remove-Item $saida -Force
+    if (Test-Path $entrada) { Remove-Item $entrada -Force }
     $feitos++
   } else {
     Write-Host "!!! conversao falhou: $base" -ForegroundColor Red
@@ -150,5 +182,6 @@ foreach ($nome in $arquivos) {
   }
 }
 
+if ($servidor -and -not $servidor.HasExited) { Stop-Process -Id $servidor.Id -Force }
 Write-Host "`n== fim: $feitos convertido(s), $pulados pulado(s), $falhas falha(s) =="
 Write-Host "Abra o TotoFlix e toque em ⟳ para a biblioteca pegar os novos arquivos."

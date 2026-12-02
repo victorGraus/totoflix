@@ -95,9 +95,20 @@ if (-not $BaixarAntes) {
   $servidor = Start-Process -FilePath "rclone" -PassThru -WindowStyle Hidden -ArgumentList @(
     "serve","http","--addr","127.0.0.1:$porta","--read-only",
     "--drive-root-folder-id",$PastaOrigemId,"--log-level","ERROR","gdrive:")
-  Start-Sleep -Seconds 4
-  if ($servidor.HasExited) {
+  # O processo existir nao quer dizer que a porta ja aceita conexao. Sem
+  # esperar de verdade, as primeiras leituras voltam vazias e o script toma
+  # decisoes erradas sobre o arquivo.
+  $pronto = $false
+  for ($i = 0; $i -lt 30 -and -not $servidor.HasExited; $i++) {
+    try {
+      $c = New-Object Net.Sockets.TcpClient
+      $c.Connect("127.0.0.1", $porta); $c.Close()
+      $pronto = $true; break
+    } catch { Start-Sleep -Milliseconds 700 }
+  }
+  if (-not $pronto) {
     Write-Host "  nao subiu; voltando para o modo de baixar antes" -ForegroundColor Yellow
+    if (-not $servidor.HasExited) { $servidor.Kill() }
     $servidor = $null; $BaixarAntes = $true
   } else {
     Write-Host "  ok (pid $($servidor.Id))"
@@ -186,6 +197,7 @@ foreach ($nome in $arquivos) {
     if ($v) { ($v -split "`n")[0].Trim() } else { "" }
   }
   $altura  = [int]((Sonda "height"   "v:0") -as [int])
+  if ($altura -le 0) { Start-Sleep -Seconds 2; $altura = [int]((Sonda "height" "v:0") -as [int]) }
   $codecIn = Sonda "codec_name" "v:0"
   $canais  = [int]((Sonda "channels" "a:0") -as [int])
 

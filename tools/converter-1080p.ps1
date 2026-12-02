@@ -131,11 +131,22 @@ $codecA = if ($Audio51) { @("-c:a","aac","-b:a","384k") }
           else          { @("-c:a","aac","-ac","2","-b:a","192k") }
 
 Write-Host "`n== lendo a pasta de origem =="
-# Exclui o que ja foi convertido: origem e destino podem ser a mesma pasta,
-# e sem isto o script tentaria converter o proprio resultado.
-$arquivos = @(rclone lsf @rcQ --drive-root-folder-id $PastaOrigemId "gdrive:" `
-                --include "*.mp4" --include "*.mkv" --exclude "*1080p*" |
-              ForEach-Object { $_.Trim() } | Where-Object { $_ } | Sort-Object)
+# --files-only porque o lsf tambem lista pastas, e uma pasta vinha sendo
+# tratada como arquivo. A selecao e feita aqui no PowerShell em vez de
+# --include/--exclude, que o proprio rclone avisa ter ordem indefinida
+# quando os dois aparecem juntos. O filtro de "1080p" evita que o script
+# tente converter o resultado da propria conversao, ja que origem e
+# destino sao a mesma pasta.
+$arquivos = @(rclone lsf @rcQ --drive-root-folder-id $PastaOrigemId "gdrive:" --files-only |
+              ForEach-Object { $_.Trim() } |
+              Where-Object { $_ -match '\.(mp4|mkv)$' -and $_ -notmatch '1080p' } |
+              Sort-Object)
+
+# O que ja existe no destino, lido de uma vez so. Consultar arquivo por
+# arquivo nao funciona: colchete e curinga no rclone, entao um nome com
+# "[1080p]" nunca casa e tudo parece faltar.
+$jaNoDestino = @(rclone lsf @rcQ $Destino --files-only |
+                 ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($Limite -gt 0) { $arquivos = $arquivos | Select-Object -First $Limite }
 Write-Host ("  " + $arquivos.Count + " arquivo(s) a processar")
 
@@ -146,9 +157,7 @@ foreach ($nome in $arquivos) {
   $saida   = Join-Path $Temp $nomeOut
   $entrada = Join-Path $Temp $nome
 
-  $existe = $null
-  try { $existe = (rclone lsf @rcQ "$Destino/$nomeOut" 2>$null) } catch { $existe = $null }
-  if ($existe) { Write-Host "`n-- ja no destino, pulando: $base"; $pulados++; continue }
+  if ($jaNoDestino -contains $nomeOut) { Write-Host "`n-- ja no destino, pulando: $base"; $pulados++; continue }
 
   # Se a conversao ja foi feita numa execucao anterior, so falta enviar.
   if ((Test-Path -LiteralPath $saida) -and ((Get-Item -LiteralPath $saida).Length -gt 10MB)) {

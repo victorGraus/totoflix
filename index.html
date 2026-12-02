@@ -102,7 +102,7 @@ nav button:focus-visible,.iconbtn:focus-visible,.bigplay:focus-visible,
   .hero{aspect-ratio:auto;height:min(52vh,420px)}
   .hero h1{font-size:28px}
 }
-.hero .gr{position:absolute;inset:0;background:linear-gradient(0deg,#0b0b0fee 8%,#0b0b0f44 55%,transparent)}
+.hero .gr{position:absolute;top:0;right:0;bottom:0;left:0;background:linear-gradient(0deg,#0b0b0fee 8%,#0b0b0f44 55%,transparent)}
 .hero .in{position:relative;padding:14px;width:100%}
 .hero h1{font-size:20px;margin:0 0 2px;text-shadow:0 2px 12px #000}
 .hero p{margin:0 0 10px;font-size:12px;color:#d9d9e2}
@@ -111,6 +111,12 @@ nav button:focus-visible,.iconbtn:focus-visible,.bigplay:focus-visible,
 
 /* lista de episódios / faixas */
 .item{display:flex;gap:11px;align-items:center;padding:9px 14px;min-width:0}
+.item .th{margin-right:11px}            /* reserva: TV sem gap em flex */
+.chips>*{margin:0 7px 7px 0}
+.buscabox>*{margin-right:8px}
+.esq i{margin-right:10px}
+.row>*{margin-right:10px}
+.play>*{margin-right:7px}
 .item .th{width:104px;height:59px;border-radius:7px;flex:0 0 auto;overflow:hidden;
   background:var(--card)}
 .item .tx{min-width:0;flex:1}
@@ -120,7 +126,7 @@ nav button:focus-visible,.iconbtn:focus-visible,.bigplay:focus-visible,
 
 /* detalhe */
 #detalhe .top{position:relative;aspect-ratio:16/9;background:var(--card) center/cover no-repeat}
-#detalhe .top .gr{position:absolute;inset:0;background:linear-gradient(0deg,#0b0b0f,transparent 70%)}
+#detalhe .top .gr{position:absolute;top:0;right:0;bottom:0;left:0;background:linear-gradient(0deg,#0b0b0f,transparent 70%)}
 #detalhe .meta{padding:0 14px}
 #detalhe h1{font-size:20px;margin:-14px 0 4px;position:relative}
 @media(min-width:620px){#detalhe .top{aspect-ratio:auto;height:min(46vh,380px)}
@@ -151,7 +157,7 @@ nav button:focus-visible,.iconbtn:focus-visible,.bigplay:focus-visible,
 .ghost{width:100%;margin:8px 0;background:#ffffff14;padding:11px;border-radius:9px;font-size:14px}
 
 /* player */
-#player{position:fixed;inset:0;z-index:100;background:#000;display:none}
+#player{position:fixed;top:0;right:0;bottom:0;left:0;z-index:100;background:#000;display:none}
 #player.on{display:block}
 #player video{width:100%;height:100%;background:#000}
 #player .close{position:absolute;top:calc(8px + var(--safe-t));left:8px;z-index:3;
@@ -176,7 +182,7 @@ nav button:focus-visible,.iconbtn:focus-visible,.bigplay:focus-visible,
 @keyframes sp{to{transform:rotate(360deg)}}
 .note{font-size:12px;color:var(--dim);padding:0 14px;line-height:1.5}
 /* player: carregando, controles próprios e aviso de recusa */
-#player .carregando{position:absolute;inset:0;display:grid;place-items:center;
+#player .carregando{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;
   background:#0008;z-index:4;pointer-events:none}
 #player .osd{position:absolute;left:0;right:0;bottom:0;z-index:5;padding:28px 40px 34px;
   background:linear-gradient(0deg,#000000e8,#0000);transition:opacity .25s}
@@ -186,15 +192,23 @@ nav button:focus-visible,.iconbtn:focus-visible,.bigplay:focus-visible,
 .osd-b i{display:block;height:100%;width:0;background:var(--accent)}
 .osd-x{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);margin-top:8px}
 .osd-d{font-size:12px;color:var(--dim);margin-top:10px}
-#player .recusado{position:absolute;inset:0;z-index:6;display:grid;place-content:center;
-  justify-items:center;gap:14px;text-align:center;padding:40px;background:#0b0b0fee}
-#player .recusado h3{margin:0;font-size:22px}
-#player .recusado p{margin:0;max-width:620px;color:#c9c9d4;line-height:1.6;font-size:15px}
-#player .recusado .ghost{width:auto;padding:12px 28px}
+#player .recusado{position:absolute;top:0;right:0;bottom:0;left:0;z-index:6;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:5% 6%;background:#0b0b0fee;overflow:auto}
+#player .recusado h3{margin:0 0 16px;font-size:22px}
+#player .recusado p{margin:0 0 12px;width:100%;max-width:860px;color:#c9c9d4;
+  line-height:1.5;font-size:15px}
+#player .recusado code{display:block;width:100%;max-width:860px;margin:0 0 18px;
+  background:#000;border:1px solid var(--line);border-radius:8px;padding:12px;
+  font-size:13px;color:#8fe0a0;word-break:break-word;text-align:left}
+#player .recusado .ghost{width:auto;padding:12px 32px;margin:0}
 html.tv .osd-t{font-size:30px}
 html.tv .osd-x,html.tv .osd-d{font-size:17px}
-html.tv #player .recusado h3{font-size:32px}
-html.tv #player .recusado p{font-size:20px;max-width:900px}
+html.tv #player .recusado h3{font-size:34px;margin-bottom:22px}
+html.tv #player .recusado p{font-size:21px;max-width:1100px}
+html.tv #player .recusado code{font-size:17px;max-width:1100px}
+html.tv #player .recusado .ghost{font-size:22px;padding:16px 44px}
+html.tv #player .close{width:64px;height:64px;font-size:28px;top:24px;left:24px}
 
 /* esqueleto de carregamento, no lugar da tela preta */
 .esq{display:flex;gap:10px;padding:0 14px}
@@ -367,6 +381,7 @@ html.tv .card,html.tv .item{scroll-margin:120px}
   <div class="recusado hide" id="recusado">
     <h3>A TV não conseguiu abrir este arquivo</h3>
     <p id="recusadoTxt"></p>
+    <code id="recusadoCmd"></code>
     <button class="ghost" id="btSairRecusado">Voltar</button>
   </div>
 </div>
@@ -390,7 +405,7 @@ html.tv .card,html.tv .item{scroll-margin:120px}
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v2.0.0';
+const VERSION = 'v2.1.0';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const THUMB = (id, larg) => 'https://drive.google.com/thumbnail?id=' + id +
   '&sz=w' + (larg || 400);     // cartaz pequeno não precisa de 780px de largura
@@ -1411,15 +1426,17 @@ $('#vid').addEventListener('error', () => {
     semSuporte[atual.ep.id] = true;
     store.set(LS.sem, semSuporte);
     $('#recusadoTxt').textContent =
-      'O arquivo chegou, mas este aparelho não decodifica os codecs dele. ' +
-      'Quase sempre é o áudio em AC-3, E-AC-3, DTS ou Atmos, ou vídeo HEVC sem suporte aqui. ' +
-      'Converta com: ffmpeg -i entrada -c:v copy -c:a aac -movflags +faststart saida.mp4. ' +
-      'Marquei este episódio como recusado só neste aparelho.';
+      'O arquivo chegou inteiro — este aparelho é que não decodifica os codecs dele. ' +
+      'Quase sempre é o áudio (AC-3, E-AC-3, DTS ou Atmos). Converta só o áudio:';
+    $('#recusadoCmd').textContent =
+      'ffmpeg -i "' + atual.ep.arquivo + '" -map 0:v:0 -map 0:a:0 ' +
+      '-c:v copy -tag:v hvc1 -c:a aac -b:a 384k -movflags +faststart saida.mp4';
     $('#recusado').classList.remove('hide');
     $('#btSairRecusado').focus();
   } else {
     $('#recusadoTxt').textContent =
       'Falha ao carregar (código ' + codigo + '). Costuma ser rede ou o Drive recusando o pedido.';
+    $('#recusadoCmd').textContent = '';
     $('#recusado').classList.remove('hide');
     $('#btSairRecusado').focus();
   }

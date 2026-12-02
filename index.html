@@ -175,6 +175,41 @@ nav button:focus-visible,.iconbtn:focus-visible,.bigplay:focus-visible,
   border-radius:50%;animation:sp .8s linear infinite;margin:30px auto}
 @keyframes sp{to{transform:rotate(360deg)}}
 .note{font-size:12px;color:var(--dim);padding:0 14px;line-height:1.5}
+/* player: carregando, controles próprios e aviso de recusa */
+#player .carregando{position:absolute;inset:0;display:grid;place-items:center;
+  background:#0008;z-index:4;pointer-events:none}
+#player .osd{position:absolute;left:0;right:0;bottom:0;z-index:5;padding:28px 40px 34px;
+  background:linear-gradient(0deg,#000000e8,#0000);transition:opacity .25s}
+#player .osd.hide,#player .carregando.hide,#player .recusado.hide{display:none}
+.osd-t{font-size:20px;font-weight:700;margin-bottom:14px}
+.osd-b{height:6px;border-radius:3px;background:#ffffff30;overflow:hidden}
+.osd-b i{display:block;height:100%;width:0;background:var(--accent)}
+.osd-x{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);margin-top:8px}
+.osd-d{font-size:12px;color:var(--dim);margin-top:10px}
+#player .recusado{position:absolute;inset:0;z-index:6;display:grid;place-content:center;
+  justify-items:center;gap:14px;text-align:center;padding:40px;background:#0b0b0fee}
+#player .recusado h3{margin:0;font-size:22px}
+#player .recusado p{margin:0;max-width:620px;color:#c9c9d4;line-height:1.6;font-size:15px}
+#player .recusado .ghost{width:auto;padding:12px 28px}
+html.tv .osd-t{font-size:30px}
+html.tv .osd-x,html.tv .osd-d{font-size:17px}
+html.tv #player .recusado h3{font-size:32px}
+html.tv #player .recusado p{font-size:20px;max-width:900px}
+
+/* esqueleto de carregamento, no lugar da tela preta */
+.esq{display:flex;gap:10px;padding:0 14px}
+.esq i{display:block;width:118px;height:177px;border-radius:9px;flex:0 0 auto;
+  background:linear-gradient(90deg,#16161e,#20202b,#16161e);background-size:200% 100%;
+  animation:brilho 1.2s linear infinite}
+@keyframes brilho{to{background-position:-200% 0}}
+html.tv .esq{padding:0 48px}
+html.tv .esq i{width:220px;height:330px}
+
+/* ordenação */
+.ordena{float:right;margin-right:14px;font-size:12px;color:var(--dim);
+  background:#ffffff14;border-radius:999px;padding:5px 12px}
+html.tv .ordena{margin-right:48px;font-size:16px;padding:8px 18px}
+
 /* ================= MODO TV (10 pés) =================
    Ligado sozinho em webOS/SmartTV, ou com ?tv=1 no endereço.
    Evita aspect-ratio, min() e gap em flex: o Chromium das TVs mais
@@ -317,7 +352,23 @@ html.tv .card,html.tv .item{scroll-margin:120px}
 <div id="player">
   <button class="close" id="btFechar">✕</button>
   <div class="tracks hide" id="trk"></div>
-  <video id="vid" controls playsinline preload="metadata"></video>
+  <video id="vid" playsinline preload="metadata"></video>
+  <div class="carregando hide" id="buf"><div class="spin"></div></div>
+  <div class="osd hide" id="osd">
+    <div class="osd-t" id="osdTitulo"></div>
+    <div class="osd-b"><i id="osdBarra"></i></div>
+    <div class="osd-x"><span id="osdAgora">0:00</span><span id="osdTotal">0:00</span></div>
+    <div class="osd-d">
+      <button class="chip" id="btLegenda">Legenda (L)</button>
+      <button class="chip" id="btAudio">Áudio (A)</button>
+      <span style="margin-left:10px">◀ ▶ 10 s · OK pausa · Voltar sai</span>
+    </div>
+  </div>
+  <div class="recusado hide" id="recusado">
+    <h3>A TV não conseguiu abrir este arquivo</h3>
+    <p id="recusadoTxt"></p>
+    <button class="ghost" id="btSairRecusado">Voltar</button>
+  </div>
 </div>
 
 <script>
@@ -339,7 +390,7 @@ html.tv .card,html.tv .item{scroll-margin:120px}
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v1.9.0';
+const VERSION = 'v2.0.0';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const THUMB = (id, larg) => 'https://drive.google.com/thumbnail?id=' + id +
   '&sz=w' + (larg || 400);     // cartaz pequeno não precisa de 780px de largura
@@ -358,6 +409,8 @@ const LS = {
   cat:   'tf.catalog',
   prog:  'tf.progress',
   gen:   'tf.genres',
+  aba:   'tf.aba',
+  ordem: 'tf.ordem',
   sem:   'tf.semsuporte',
   tmdb:  'tf.tmdb',
   meta:  'tf.meta'
@@ -376,6 +429,7 @@ let progress= store.get(LS.prog,{});           // {videoId:{t,d,at}}
 let genres  = store.get(LS.gen,{});            // {titleId:'Ação'}
 let TMDB    = store.raw(LS.tmdb,'');           // chave do TMDB (opcional)
 let meta    = store.get(LS.meta,{});           // {titleId:{sinopse,elenco,...}}
+let ordem = store.raw(LS.ordem,'recentes');    // 'recentes' ou 'az'
 let semSuporte = store.get(LS.sem,{});         // {epId:true} recusados POR ESTE aparelho
 const podeTocar = ep => !semSuporte[ep.id];
 let current = null;                            // título aberto no detalhe
@@ -606,8 +660,11 @@ function montar(raiz){
 async function sincronizar(silencioso){
   if (!KEY || !FOLDER) { abrir('cfg'); return; }
   const alvo = $('#inicio');
-  if (!silencioso) alvo.innerHTML = '<div class="spin"></div>' +
-    '<p class="empty">Lendo a pasta do Drive…</p>';
+  if (!silencioso) {
+    const tijolos = '<div class="esq">' + '<i></i>'.repeat(8) + '</div>';
+    alvo.innerHTML = '<h2 class="sec">Lendo a pasta do Drive…</h2>' + tijolos +
+                     '<h2 class="sec">&nbsp;</h2>' + tijolos;
+  }
   try {
     const acc = { pedidos:0 };
     const raiz = await varrer(FOLDER, 'TotoFlix', 0, acc);
@@ -620,7 +677,9 @@ async function sincronizar(silencioso){
     console.error(e);
     alvo.innerHTML = '<div class="empty">Não consegui ler a pasta.<br><br>' +
       esc(e.message) + '<br><br>Confira o ID da pasta, a chave e se a pasta está' +
-      ' compartilhada como <b>qualquer pessoa com o link — Leitor</b>.</div>';
+      ' compartilhada como <b>qualquer pessoa com o link — Leitor</b>.</div>' +
+      '<div class="field"><button class="btn" data-retentar="1">Tentar de novo</button></div>' +
+      '<div class="field"><button class="ghost" data-abrircfg="1">Abrir ajustes</button></div>';
   }
 }
 
@@ -805,11 +864,21 @@ async function buscarMetaManual(t, texto){
 
 function guardarMeta(){ store.set(LS.meta, meta); }
 
+/* Redesenhar joga fora o DOM inteiro; sem isto, a sinopse que chega no meio
+   da navegação rouba o foco e o lugar da rolagem — na TV é insuportável. */
 function pedirRedesenho(){
   clearTimeout(timerRedesenho);
   timerRedesenho = setTimeout(() => {
+    const focado = document.activeElement;
+    const marca = focado && focado.dataset ? focado.dataset.id : null;
+    const yAntes = window.scrollY;
     desenhar();
     if (current && $('#detalhe').classList.contains('on')) abrirDetalhe(current.id);
+    window.scrollTo(0, yAntes);
+    if (marca) {
+      const volta = document.querySelector('.screen.on [data-id="' + marca + '"]');
+      if (volta) volta.focus();
+    }
   }, 700);
 }
 
@@ -922,8 +991,14 @@ function desenhar(){
           ].filter(Boolean).join(' · ') + '</p>' +
         (m && m.ok && m.sinopse ?
           '<p class="sinopse duas">' + esc(m.sinopse) + '</p>' : '') +
-        '<button class="play" data-id="' + destaque.id + '">▶ ' +
-          (p ? 'Continuar' : 'Assistir') + '</button>' +
+        (function(){
+          const alvo = p ? p.ep : destaque.eps.filter(podeTocar)[0];
+          const attr = alvo ? ('data-play="' + alvo.id + '"') : ('data-id="' + destaque.id + '"');
+          return '<button class="play" ' + attr + '>▶ ' +
+                 (p ? 'Continuar' : 'Assistir') + '</button>' +
+                 '<button class="play" style="background:#ffffff24;color:var(--fg);margin-left:10px"' +
+                 ' data-id="' + destaque.id + '">Detalhes</button>';
+        })() +
       '</div></div>';
   }
   html += rowHTML('Continuar assistindo', continuar, true);
@@ -932,8 +1007,18 @@ function desenhar(){
   html += rowHTML('Séries', series);
   $('#inicio').innerHTML = html;
 
-  $('#filmes').innerHTML = '<h2 class="sec">Filmes</h2>' + gridHTML(filmes);
-  $('#series').innerHTML = '<h2 class="sec">Séries</h2>' + gridHTML(series);
+  const ordena = lista => {
+    const c = lista.slice();
+    if (ordem === 'az') c.sort((a,b) => nomeExibido(a).localeCompare(nomeExibido(b),'pt'));
+    else c.sort((a,b) => String(b.criado).localeCompare(String(a.criado)));
+    return c;
+  };
+  const botaoOrdem = '<button class="ordena" data-ordem="1">' +
+    (ordem === 'az' ? 'A→Z' : 'recentes') + '</button>';
+  $('#filmes').innerHTML = '<h2 class="sec">' + botaoOrdem + 'Filmes · ' + filmes.length +
+    '</h2>' + gridHTML(ordena(filmes));
+  $('#series').innerHTML = '<h2 class="sec">' + botaoOrdem + 'Séries · ' + series.length +
+    '</h2>' + gridHTML(ordena(series));
 
   // Gêneros: definidos por você, nunca detectados.
   const porGen = {};
@@ -1043,9 +1128,11 @@ function abrirDetalhe(id){
     });
   }
   h += '</div>';
+  const jaAberto = $('#detalhe').classList.contains('on') && current === t;
+  const y = window.scrollY;
   $('#detalhe').innerHTML = h;
   abrir('detalhe');
-  window.scrollTo(0,0);
+  window.scrollTo(0, jaAberto ? y : 0);
   enfileirarMeta([t]);          // se ainda não tem metadado, busca agora
 }
 
@@ -1087,6 +1174,24 @@ async function legendasDe(ep){
   }
 }
 
+/* Sem os controles nativos (modo TV), legenda precisa de botão próprio. */
+function ciclarLegenda(){
+  const v = $('#vid');
+  const faixas = v.textTracks;
+  if (!faixas || !faixas.length) { toast('Este título não tem legenda na pasta.', 2500); return; }
+  let atualIdx = -1;
+  for (let i = 0; i < faixas.length; i++) if (faixas[i].mode === 'showing') atualIdx = i;
+  for (let i = 0; i < faixas.length; i++) faixas[i].mode = 'disabled';
+  const prox = atualIdx + 1;
+  if (prox < faixas.length) {
+    faixas[prox].mode = 'showing';
+    toast('Legenda: ' + (faixas[prox].label || faixas[prox].language || ('faixa ' + (prox+1))), 2200);
+  } else {
+    toast('Legenda desligada', 1800);
+  }
+  mostrarOsd();
+}
+
 function seletorDeAudio(){
   const v = $('#vid'), box = $('#trk');
   const at = v.audioTracks;
@@ -1102,6 +1207,25 @@ function seletorDeAudio(){
   };
 }
 
+/* Episódio seguinte dentro do mesmo título, para emendar sozinho. */
+function proximoEp(t, epId){
+  const i = t.eps.findIndex(e => e.id === epId);
+  return (i >= 0 && i + 1 < t.eps.length) ? t.eps[i + 1] : null;
+}
+
+function telaCheia(ligar){
+  const el = $('#player');
+  try {
+    if (ligar) {
+      const pedir = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen;
+      if (pedir && !document.fullscreenElement) pedir.call(el);
+    } else {
+      const sair = document.exitFullscreen || document.webkitExitFullscreen;
+      if (sair && document.fullscreenElement) sair.call(document);
+    }
+  } catch (e) { /* TV sem a API: o #player já ocupa a tela toda */ }
+}
+
 function tocar(epId, doZero){
   const t = current || (catalog ? catalog.titles.find(x => x.eps.some(e => e.id === epId)) : null);
   if (!t) return;
@@ -1109,6 +1233,11 @@ function tocar(epId, doZero){
   if (!ep) return;
   atual = { ep:ep, titulo:t };
   const v = $('#vid');
+  v.controls = !ehTV;                    // no controle remoto, os controles nativos atrapalham
+  $('#recusado').classList.add('hide');
+  $('#buf').classList.remove('hide');
+  $('#osdTitulo').textContent = nomeExibido(t) +
+    (t.tipo === 'serie' ? ' · ' + ep.nome : '');
   v.src = API + '/' + ep.id + '?alt=media&key=' + encodeURIComponent(KEY);
   const p = progress[ep.id];
   const inicio = doZero ? 0 : (p ? p.t : 0);
@@ -1118,13 +1247,39 @@ function tocar(epId, doZero){
   };
   legendasDe(ep);
   $('#player').classList.add('on');
+  telaCheia(true);
+  mostrarOsd();
   v.play().catch(()=>{ /* iOS pode exigir toque no play */ });
+}
+
+/* OSD: aparece ao mexer e some sozinho, como em qualquer player de TV. */
+let timerOsd = null;
+function mostrarOsd(){
+  $('#osd').classList.remove('hide');
+  clearTimeout(timerOsd);
+  timerOsd = setTimeout(() => $('#osd').classList.add('hide'), 3500);
+}
+function atualizaOsd(){
+  const v = $('#vid');
+  if (!v.duration) return;
+  $('#osdBarra').style.width = (v.currentTime / v.duration * 100).toFixed(2) + '%';
+  $('#osdAgora').textContent = relogio(v.currentTime);
+  $('#osdTotal').textContent = relogio(v.duration);
+}
+function relogio(s){
+  s = Math.max(0, Math.floor(s || 0));
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60;
+  return (h ? h + ':' + String(m).padStart(2,'0') : String(m)) + ':' + String(r).padStart(2,'0');
 }
 
 function fecharPlayer(){
   const v = $('#vid');
   if (atual) salvarProgresso(atual.ep.id, v.currentTime, v.duration);
   v.pause(); v.removeAttribute('src'); v.load();
+  telaCheia(false);
+  $('#buf').classList.add('hide');
+  $('#recusado').classList.add('hide');
+  $('#osd').classList.add('hide');
   $('#player').classList.remove('on');
   atual = null;
   desenhar();
@@ -1138,7 +1293,9 @@ function abrir(tab){
   window.scrollTo(0,0);
 }
 
-$$('nav button').forEach(b => b.onclick = () => { current = null; abrir(b.dataset.tab); });
+$$('nav button').forEach(b => b.onclick = () => {
+  current = null; store.setRaw(LS.aba, b.dataset.tab); abrir(b.dataset.tab);
+});
 $('#btCfg').onclick   = () => abrir('cfg');
 $('#btBusca').onclick = () => { abrir('busca'); setTimeout(()=>$('#q').focus(), 80); };
 $('#btSync').onclick  = () => sincronizar(false);
@@ -1148,7 +1305,20 @@ document.addEventListener('click', ev => {
   const card = ev.target.closest('[data-id]');
   if (card) { abrirDetalhe(card.dataset.id); return; }
   const pl = ev.target.closest('[data-play]');
-  if (pl) { tocar(pl.dataset.play, pl.hasAttribute('data-zero')); return; }
+  if (pl) {
+    if (!current || !current.eps.some(e => e.id === pl.dataset.play)) {
+      current = (catalog ? catalog.titles : []).find(
+        t => t.eps.some(e => e.id === pl.dataset.play)) || current;
+    }
+    tocar(pl.dataset.play, pl.hasAttribute('data-zero'));
+    return;
+  }
+  if (ev.target.closest('[data-ordem]')) {
+    ordem = (ordem === 'az') ? 'recentes' : 'az';
+    store.setRaw(LS.ordem, ordem); desenhar(); return;
+  }
+  if (ev.target.closest('[data-retentar]')) { sincronizar(false); return; }
+  if (ev.target.closest('[data-abrircfg]')) { abrir('cfg'); return; }
   const tt = ev.target.closest('[data-tentar]');
   if (tt && current) {
     current.eps.forEach(e => delete semSuporte[e.id]);
@@ -1202,20 +1372,56 @@ $('#vid').addEventListener('timeupdate', () => {
     salvarProgresso(atual.ep.id, v.currentTime, v.duration);
   }
 });
+['waiting','seeking','loadstart'].forEach(ev =>
+  $('#vid').addEventListener(ev, () => $('#buf').classList.remove('hide')));
+['playing','canplay','seeked','pause'].forEach(ev =>
+  $('#vid').addEventListener(ev, () => $('#buf').classList.add('hide')));
+$('#vid').addEventListener('timeupdate', atualizaOsd);
+
 $('#vid').addEventListener('ended', () => {
-  if (atual) { delete progress[atual.ep.id]; store.set(LS.prog, progress); }
+  if (!atual) { fecharPlayer(); return; }
+  delete progress[atual.ep.id]; store.set(LS.prog, progress);
+  const seguinte = proximoEp(atual.titulo, atual.ep.id);
+  if (seguinte && podeTocar(seguinte)) {        // emenda o próximo episódio
+    const t = atual.titulo;
+    toast('Próximo: ' + seguinte.nome, 2500);
+    current = t;
+    tocar(seguinte.id, true);
+    return;
+  }
   fecharPlayer();
 });
+
+$('#btSairRecusado').onclick = fecharPlayer;
+$('#btLegenda').onclick = ciclarLegenda;
+$('#btAudio').onclick = () => {
+  const at = $('#vid').audioTracks;
+  if (!at || at.length < 2) { toast('Este arquivo tem uma faixa de áudio só.', 2500); return; }
+  let i = 0; for (let k = 0; k < at.length; k++) if (at[k].enabled) i = k;
+  const prox = (i + 1) % at.length;
+  for (let k = 0; k < at.length; k++) at[k].enabled = (k === prox);
+  toast('Áudio: ' + (at[prox].label || at[prox].language || ('faixa ' + (prox+1))), 2200);
+  mostrarOsd();
+};
 $('#vid').addEventListener('error', () => {
   if (!atual) return;
   const e = $('#vid').error, codigo = e ? e.code : 0;
+  $('#buf').classList.add('hide');
   if (codigo === 3 || codigo === 4) {          // decodificação ou formato
     semSuporte[atual.ep.id] = true;
     store.set(LS.sem, semSuporte);
-    toast('Este aparelho não decodifica ' + ext(atual.ep.arquivo).toUpperCase() +
-          ' com esses codecs. Marquei o episódio.', 5000);
+    $('#recusadoTxt').textContent =
+      'O arquivo chegou, mas este aparelho não decodifica os codecs dele. ' +
+      'Quase sempre é o áudio em AC-3, E-AC-3, DTS ou Atmos, ou vídeo HEVC sem suporte aqui. ' +
+      'Converta com: ffmpeg -i entrada -c:v copy -c:a aac -movflags +faststart saida.mp4. ' +
+      'Marquei este episódio como recusado só neste aparelho.';
+    $('#recusado').classList.remove('hide');
+    $('#btSairRecusado').focus();
   } else {
-    toast('Falha ao carregar o vídeo (código ' + codigo + '). Pode ser a rede.', 4500);
+    $('#recusadoTxt').textContent =
+      'Falha ao carregar (código ' + codigo + '). Costuma ser rede ou o Drive recusando o pedido.';
+    $('#recusado').classList.remove('hide');
+    $('#btSairRecusado').focus();
   }
 });
 document.addEventListener('visibilitychange', () => {
@@ -1352,11 +1558,13 @@ document.addEventListener('keydown', ev => {
   }
   if (noPlayer) {
     const v = $('#vid');
-    if (ev.key === 'ArrowRight') { v.currentTime = Math.min(v.duration || 0, v.currentTime + 10); ev.preventDefault(); }
-    else if (ev.key === 'ArrowLeft') { v.currentTime = Math.max(0, v.currentTime - 10); ev.preventDefault(); }
+    if (ev.key === 'ArrowRight') { v.currentTime = Math.min(v.duration || 0, v.currentTime + 10); mostrarOsd(); ev.preventDefault(); }
+    else if (ev.key === 'ArrowLeft') { v.currentTime = Math.max(0, v.currentTime - 10); mostrarOsd(); ev.preventDefault(); }
+    else if (ev.key === 'l' || ev.key === 'L') { ciclarLegenda(); ev.preventDefault(); }
+    else if (ev.key === 'a' || ev.key === 'A') { $('#btAudio').click(); ev.preventDefault(); }
     else if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'MediaPlayPause') {
       if (v.paused) v.play(); else v.pause();
-      ev.preventDefault();
+      mostrarOsd(); ev.preventDefault();
     }
     return;
   }
@@ -1415,6 +1623,8 @@ if (!KEY || !FOLDER) {
   $('#inicio').innerHTML = '<div class="empty">Preencha o ID da pasta e a chave da API em ⚙.</div>';
 } else if (catalog) {
   desenhar();
+  const ultima = store.raw(LS.aba,'inicio');
+  if (['inicio','filmes','series','generos'].indexOf(ultima) >= 0 && ultima !== 'inicio') abrir(ultima);
   enfileirarMeta(catalog.titles);
   sincronizar(true);          // atualiza em segundo plano
 } else {

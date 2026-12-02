@@ -184,7 +184,7 @@ nav button:focus-visible,.iconbtn:focus-visible,.bigplay:focus-visible,
 .diag{margin:0 14px;padding:12px;background:#000;border:1px solid var(--line);
   border-radius:8px;font-size:12px;line-height:1.7;white-space:pre-wrap;
   word-break:break-word;color:#8fe0a0}
-html.tv .diag{margin:0 5%;font-size:17px;line-height:1.8}
+html.tv .diag{margin:0 5%;font-size:15px;line-height:1.6}
 /* player: carregando, controles próprios e aviso de recusa */
 #player .carregando{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;
   background:#0008;z-index:4;pointer-events:none}
@@ -354,7 +354,7 @@ html.tv .card,html.tv .item{scroll-margin:120px}
     <div class="field"><button class="ghost" id="btInstalar">Instalar na tela de início</button></div>
     <div class="field"><button class="ghost" id="btLimpar">Limpar catálogo guardado</button></div>
     <div class="field"><button class="ghost" id="btDiag">Diagnóstico deste aparelho</button></div>
-    <pre id="diag" class="diag hide"></pre>
+    <pre id="diag" class="diag hide" tabindex="0"></pre>
     <p class="note">Versão <b id="ver"></b> · a chave e o ID ficam só neste aparelho.</p>
     <p class="note" style="margin-top:10px">O app tenta tocar qualquer arquivo e deixa o
       navegador decidir. <b>MKV toca no Chrome</b> quando os codecs de dentro são suportados,
@@ -412,7 +412,7 @@ html.tv .card,html.tv .item{scroll-margin:120px}
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v2.3.0';
+const VERSION = 'v2.3.1';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const THUMB = (id, larg) => 'https://drive.google.com/thumbnail?id=' + id +
   '&sz=w' + (larg || 400);     // cartaz pequeno não precisa de 780px de largura
@@ -1501,11 +1501,11 @@ $('#btDiag').onclick = async () => {
               '  dpr: ' + (window.devicePixelRatio || 1));
   linhas.push('painel 4K? ' + ((screen.width >= 3840 || (screen.width * (window.devicePixelRatio||1)) >= 3840) ? 'provavelmente SIM' : 'provavelmente NÃO'));
   linhas.push('');
-  linhas.push('H.264 1080p + AAC : ' + pode('video/mp4; codecs="avc1.640028,mp4a.40.2"'));
-  linhas.push('HEVC Main10 L4.1  : ' + pode('video/mp4; codecs="hvc1.2.4.L123.B0"'));
-  linhas.push('HEVC Main10 L5.1  : ' + pode('video/mp4; codecs="hvc1.2.4.L153.B0"'));
-  linhas.push('áudio E-AC-3      : ' + pode('audio/mp4; codecs="ec-3"'));
-  linhas.push('MKV H.264+AAC     : ' + pode('video/x-matroska; codecs="avc1.42E01E,mp4a.40.2"'));
+  linhas.push('H264+AAC ' + pode('video/mp4; codecs="avc1.640028,mp4a.40.2"') +
+              ' | HEVC L4.1 (1080p) ' + pode('video/mp4; codecs="hvc1.2.4.L123.B0"'));
+  linhas.push('HEVC L5.1 (4K) ' + pode('video/mp4; codecs="hvc1.2.4.L153.B0"') +
+              ' | EAC3 ' + pode('audio/mp4; codecs="ec-3"') +
+              ' | MKV ' + pode('video/x-matroska; codecs="avc1.42E01E,mp4a.40.2"'));
   linhas.push('');
   caixa.textContent = linhas.join('\n') + '\nAbrindo os arquivos da pasta…';
 
@@ -1521,11 +1521,11 @@ $('#btDiag').onclick = async () => {
       setTimeout(() => ok('sem resposta em 20 s'), 20000);
     });
     teste.removeAttribute('src'); teste.load();
-    linhas.push(ep.arquivo.slice(0, 46) + '\n   → ' + r);
+    linhas.push(ep.arquivo.slice(0, 38) + ' → ' + r);
     caixa.textContent = linhas.join('\n');
   }
   linhas.push('');
-  linhas.push('navegador: ' + navigator.userAgent.slice(0, 160));
+  linhas.push('UA: ' + navigator.userAgent.slice(0, 120));
   caixa.textContent = linhas.join('\n');
 };
 
@@ -1602,6 +1602,13 @@ function mover(direcao){
   if (melhor) {
     melhor.focus();
     if (melhor.scrollIntoView) melhor.scrollIntoView({ block:'nearest', inline:'center' });
+    return;
+  }
+  // Sem vizinho naquela direção: rola a página. Sem isto, texto longo na TV
+  // fica inalcançável, porque não há cursor e o bloco de texto não recebe foco.
+  if (!horizontal) {
+    const passo = Math.round(window.innerHeight * 0.6);
+    window.scrollBy(0, direcao === 'ArrowDown' ? passo : -passo);
   }
 }
 

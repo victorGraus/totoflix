@@ -56,9 +56,29 @@ if ($remotos -notmatch "gdrive:") {
   exit 1
 }
 
-$temNvenc  = ((ffmpeg -hide_banner -encoders 2>&1) -join "`n") -match "h264_nvenc"
+# Listar o encoder NAO significa que ele funciona: o ffmpeg lista h264_nvenc
+# mesmo sem GPU NVIDIA, e so na hora da conversao aparece "Cannot load
+# nvcuda.dll". Entao testamos codificando um quadro de verdade.
+function EncoderFunciona($enc) {
+  $null = & ffmpeg -hide_banner -loglevel error -f lavfi -i color=black:s=320x240:d=0.1 `
+            -c:v $enc -f null - 2>&1
+  return ($LASTEXITCODE -eq 0)
+}
+
+Write-Host "  testando encoders (um quadro cada)..."
+$encoder = $null
+foreach ($cand in @("h264_nvenc","h264_qsv","h264_amf","libx264")) {
+  if (EncoderFunciona $cand) { $encoder = $cand; break }
+  Write-Host ("    " + $cand + ": nao funciona aqui")
+}
+if (-not $encoder) {
+  Write-Host "Nenhum encoder H.264 disponivel no ffmpeg desta maquina." -ForegroundColor Red
+  exit 1
+}
+$naPlaca = ($encoder -ne "libx264")
+Write-Host ("  encoder: " + $encoder + $(if ($naPlaca) { "  (placa)" } else { "  (CPU - bem mais lento)" }))
+
 $temZscale = ((ffmpeg -hide_banner -filters  2>&1) -join "`n") -match "zscale"
-Write-Host ("  NVENC (placa): " + $(if ($temNvenc) { "sim" } else { "nao - vai usar a CPU, bem mais lento" }))
 Write-Host ("  zscale (HDR):  " + $(if ($temZscale) { "sim" } else { "nao - HDR sairia lavado; vai converter sem HDR" }))
 
 New-Item -ItemType Directory -Force -Path $Temp | Out-Null
@@ -69,9 +89,14 @@ $fTonemap = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709," +
             "tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv," +
             "scale=-2:${Altura},format=yuv420p"
 
-$codecV = if ($temNvenc) { @("-c:v","h264_nvenc","-preset","p5","-rc","vbr","-cq","23",
-                             "-b:v","0","-maxrate","12M","-bufsize","24M") }
-          else           { @("-c:v","libx264","-preset","medium","-crf","21") }
+$codecV = switch ($encoder) {
+  "h264_nvenc" { @("-c:v","h264_nvenc","-preset","p5","-rc","vbr","-cq","23",
+                   "-b:v","0","-maxrate","12M","-bufsize","24M") }
+  "h264_qsv"   { @("-c:v","h264_qsv","-global_quality","23","-maxrate","12M") }
+  "h264_amf"   { @("-c:v","h264_amf","-quality","balanced","-rc","vbr_peak",
+                   "-qp_i","23","-qp_p","25","-maxrate","12M") }
+  default      { @("-c:v","libx264","-preset","veryfast","-crf","22") }
+}
 $codecA = if ($AudioEstereo) { @("-c:a","aac","-ac","2","-b:a","192k") }
           else               { @("-c:a","aac","-b:a","384k") }
 
@@ -119,7 +144,8 @@ foreach ($nome in $arquivos) {
     $feitos++
   } else {
     Write-Host "!!! conversao falhou: $base" -ForegroundColor Red
-    Remove-Item $entrada -Force -ErrorAction SilentlyContinue
+    Write-Host "    o arquivo baixado foi mantido em $entrada —" -ForegroundColor Yellow
+    Write-Host "    rodar de novo nao vai baixar outra vez." -ForegroundColor Yellow
     $falhas++
   }
 }

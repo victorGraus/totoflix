@@ -181,6 +181,10 @@ nav button:focus-visible,.iconbtn:focus-visible,.bigplay:focus-visible,
   border-radius:50%;animation:sp .8s linear infinite;margin:30px auto}
 @keyframes sp{to{transform:rotate(360deg)}}
 .note{font-size:12px;color:var(--dim);padding:0 14px;line-height:1.5}
+.diag{margin:0 14px;padding:12px;background:#000;border:1px solid var(--line);
+  border-radius:8px;font-size:12px;line-height:1.7;white-space:pre-wrap;
+  word-break:break-word;color:#8fe0a0}
+html.tv .diag{margin:0 5%;font-size:17px;line-height:1.8}
 /* player: carregando, controles próprios e aviso de recusa */
 #player .carregando{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;
   background:#0008;z-index:4;pointer-events:none}
@@ -349,6 +353,8 @@ html.tv .card,html.tv .item{scroll-margin:120px}
     <div class="field"><button class="ghost" id="btUpd">Procurar atualização do app</button></div>
     <div class="field"><button class="ghost" id="btInstalar">Instalar na tela de início</button></div>
     <div class="field"><button class="ghost" id="btLimpar">Limpar catálogo guardado</button></div>
+    <div class="field"><button class="ghost" id="btDiag">Diagnóstico deste aparelho</button></div>
+    <pre id="diag" class="diag hide"></pre>
     <p class="note">Versão <b id="ver"></b> · a chave e o ID ficam só neste aparelho.</p>
     <p class="note" style="margin-top:10px">O app tenta tocar qualquer arquivo e deixa o
       navegador decidir. <b>MKV toca no Chrome</b> quando os codecs de dentro são suportados,
@@ -406,7 +412,7 @@ html.tv .card,html.tv .item{scroll-margin:120px}
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v2.2.0';
+const VERSION = 'v2.3.0';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const THUMB = (id, larg) => 'https://drive.google.com/thumbnail?id=' + id +
   '&sz=w' + (larg || 400);     // cartaz pequeno não precisa de 780px de largura
@@ -1481,6 +1487,48 @@ $('#btLimpar').onclick = () => {
   toast('Catálogo e sinopses limpos. Toque em ⟳.');
   desenhar();
 };
+/* Diagnóstico: responde de uma vez se este aparelho decodifica o que está
+   na pasta, em vez de a gente adivinhar arquivo por arquivo. */
+$('#btDiag').onclick = async () => {
+  const caixa = $('#diag');
+  caixa.classList.remove('hide');
+  caixa.textContent = 'Testando…';
+  const v = document.createElement('video');
+  const pode = t => (v.canPlayType(t) || 'não');
+  const linhas = [];
+  linhas.push('tela: ' + screen.width + 'x' + screen.height +
+              '  janela: ' + window.innerWidth + 'x' + window.innerHeight +
+              '  dpr: ' + (window.devicePixelRatio || 1));
+  linhas.push('painel 4K? ' + ((screen.width >= 3840 || (screen.width * (window.devicePixelRatio||1)) >= 3840) ? 'provavelmente SIM' : 'provavelmente NÃO'));
+  linhas.push('');
+  linhas.push('H.264 1080p + AAC : ' + pode('video/mp4; codecs="avc1.640028,mp4a.40.2"'));
+  linhas.push('HEVC Main10 L4.1  : ' + pode('video/mp4; codecs="hvc1.2.4.L123.B0"'));
+  linhas.push('HEVC Main10 L5.1  : ' + pode('video/mp4; codecs="hvc1.2.4.L153.B0"'));
+  linhas.push('áudio E-AC-3      : ' + pode('audio/mp4; codecs="ec-3"'));
+  linhas.push('MKV H.264+AAC     : ' + pode('video/x-matroska; codecs="avc1.42E01E,mp4a.40.2"'));
+  linhas.push('');
+  caixa.textContent = linhas.join('\n') + '\nAbrindo os arquivos da pasta…';
+
+  const titulos = (catalog ? catalog.titles : []);
+  for (let i = 0; i < titulos.length && i < 6; i++) {
+    const ep = titulos[i].eps[0];
+    const url = API + '/' + ep.id + '?alt=media&key=' + encodeURIComponent(KEY);
+    const teste = document.createElement('video');
+    teste.preload = 'metadata'; teste.src = url;
+    const r = await new Promise(ok => {
+      teste.onloadedmetadata = () => ok('ABRIU ' + teste.videoWidth + 'x' + teste.videoHeight);
+      teste.onerror = () => ok('FALHOU código ' + (teste.error ? teste.error.code : '?'));
+      setTimeout(() => ok('sem resposta em 20 s'), 20000);
+    });
+    teste.removeAttribute('src'); teste.load();
+    linhas.push(ep.arquivo.slice(0, 46) + '\n   → ' + r);
+    caixa.textContent = linhas.join('\n');
+  }
+  linhas.push('');
+  linhas.push('navegador: ' + navigator.userAgent.slice(0, 160));
+  caixa.textContent = linhas.join('\n');
+};
+
 $('#btUpd').onclick = async () => {
   if (!('serviceWorker' in navigator)) { toast('Sem service worker aqui.'); return; }
   const r = await navigator.serviceWorker.getRegistration();

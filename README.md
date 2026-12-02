@@ -88,3 +88,33 @@ Se o vídeo também precisar virar H.264: `-c:v h264_nvenc -preset p5 -cq 23`.
   requisição dentro do worker.
 - Não existe download para assistir offline. Filme não cabe no Cache Storage.
 - No iPhone a instalação é só por Safari → Compartilhar → Adicionar à Tela de Início.
+
+## App para TV LG (webOS)
+
+`TotoFlix.ipk` instala o app na TV. Ele é um **hosted web app**: o pacote
+carrega um `index.html` que redireciona para
+`victorgraus.github.io/totoflix/?tv=1`.
+
+Por que hospedado e não com os arquivos dentro do pacote: a chave da API do
+Drive é restrita ao domínio `victorgraus.github.io`. Um app com arquivos
+locais tem outra origem e o Google recusaria tudo com 403. Assim a chave
+atual continua valendo, e atualizar o app é só dar push — a TV não precisa
+reinstalar nada.
+
+Para gerar de novo (não precisa do SDK da LG):
+
+```
+python3 webos/build.py
+```
+
+O `ar` do GNU não serve aqui: o instalador do webOS espera o cabeçalho que o
+ares-package escreve (modo 100644, nome preenchido com espaço, sem barra no
+fim) e recusa o resto com "Failed to extract package". Por isso o script
+escreve o cabeçalho à mão.
+
+### Modo TV
+
+Liga sozinho em webOS/SmartTV, ou com `?tv=1` no endereço: tipos e cartazes
+maiores, abas no topo, foco bem visível, navegação espacial pelas setas do
+controle, Enter para abrir, botão Voltar (keyCode 461) para voltar, e no
+player as setas avançam e voltam 10 s.

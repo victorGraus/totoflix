@@ -175,6 +175,75 @@ nav button:focus-visible,.iconbtn:focus-visible,.bigplay:focus-visible,
   border-radius:50%;animation:sp .8s linear infinite;margin:30px auto}
 @keyframes sp{to{transform:rotate(360deg)}}
 .note{font-size:12px;color:var(--dim);padding:0 14px;line-height:1.5}
+/* ================= MODO TV (10 pés) =================
+   Ligado sozinho em webOS/SmartTV, ou com ?tv=1 no endereço.
+   Evita aspect-ratio, min() e gap em flex: o Chromium das TVs mais
+   antigas (webOS 4/5) não tem essas propriedades.                    */
+html.tv{font-size:18px}
+html.tv body{padding-bottom:0}
+html.tv header{padding:26px 48px 18px}
+html.tv .brand{font-size:30px}
+html.tv .iconbtn{width:56px;height:56px;font-size:24px;margin-left:10px}
+html.tv main{max-width:none;padding-bottom:40px}
+html.tv h2.sec{font-size:24px;margin:30px 48px 14px}
+html.tv .sub,html.tv .note{margin-left:48px;margin-right:48px;font-size:15px}
+
+/* Na TV as abas vão para o topo, logo abaixo do cabeçalho: barra fixa
+   embaixo é padrão de celular e some do campo de visão a 3 metros. */
+html.tv body{display:flex;flex-direction:column;min-height:100vh;align-items:stretch}
+html.tv header,html.tv nav,html.tv main{width:100%;max-width:none;margin:0}
+html.tv header{order:1}
+html.tv nav{order:2}
+html.tv main{order:3}
+html.tv nav{position:static;border-top:0;background:none;padding:0 38px 6px;
+  justify-content:flex-start;backdrop-filter:none}
+html.tv nav button{flex:0 0 auto;padding:10px 22px;font-size:17px;color:var(--dim)}
+html.tv nav button i{font-size:22px}
+html.tv nav button.on{color:var(--fg)}
+
+html.tv .row{padding:0 48px 10px}
+html.tv .card{width:220px;margin-right:18px}
+html.tv .card .art{width:220px;height:330px;border-radius:10px}
+html.tv .card .art.wide{width:360px;height:203px}
+html.tv .card .t{font-size:17px;margin-top:10px}
+html.tv .card .y{font-size:15px}
+html.tv .grid{padding:0 48px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+html.tv .grid .card{margin-right:0}
+html.tv .grid .card .art{width:100%;height:auto;padding-top:150%;position:relative}
+html.tv .grid .card .art img{position:absolute;top:0;left:0}
+
+html.tv .hero{margin:0 48px 6px;height:58vh;max-height:none;border-radius:16px}
+html.tv .hero .in{padding:34px}
+html.tv .hero h1{font-size:46px}
+html.tv .hero .linha,html.tv .hero .ola{font-size:17px}
+html.tv .hero .sinopse.duas{font-size:19px;max-width:48%}
+html.tv .play{font-size:20px;padding:14px 28px}
+
+html.tv #detalhe .top{height:52vh;aspect-ratio:auto}
+html.tv #detalhe .meta{padding:0 48px;max-width:1100px}
+html.tv #detalhe h1{font-size:40px;margin-top:-26px}
+html.tv .linha{font-size:17px}
+html.tv .sinopse{font-size:19px;-webkit-line-clamp:5}
+html.tv .elenco{font-size:17px}
+html.tv .bigplay,html.tv #detalhe .ghost{font-size:20px;padding:16px;max-width:420px}
+html.tv .chip{font-size:16px;padding:9px 18px}
+html.tv .item{padding:12px 48px}
+html.tv .item .th{width:180px;height:101px}
+html.tv .item .tx b{font-size:19px}
+html.tv .item .tx small{font-size:15px}
+html.tv .field{padding:0 48px}
+html.tv .field input{font-size:20px;padding:16px}
+html.tv .btn,html.tv .ghost{font-size:19px;padding:16px}
+
+/* O foco é a única pista de onde você está na TV: tem que gritar. */
+html.tv :focus{outline:none}
+html.tv .card:focus,html.tv .item:focus,html.tv .chip:focus,html.tv nav button:focus,
+html.tv .iconbtn:focus,html.tv .bigplay:focus,html.tv .ghost:focus,
+html.tv .play:focus,html.tv .btn:focus,html.tv .maisbt:focus,html.tv input:focus{
+  outline:4px solid #fff;outline-offset:4px;border-radius:12px}
+html.tv .card:focus .art{transform:scale(1.06);transition:transform .12s ease-out}
+html.tv .card,html.tv .item{scroll-margin:120px}
+
 </style>
 </head>
 <body>
@@ -270,7 +339,7 @@ nav button:focus-visible,.iconbtn:focus-visible,.bigplay:focus-visible,
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v1.7.0';
+const VERSION = 'v1.8.0';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const THUMB = (id, larg) => 'https://drive.google.com/thumbnail?id=' + id +
   '&sz=w' + (larg || 400);     // cartaz pequeno não precisa de 780px de largura
@@ -1115,12 +1184,6 @@ document.addEventListener('click', ev => {
   }
 });
 
-document.addEventListener('keydown', ev => {
-  if (ev.key !== 'Enter' && ev.key !== ' ') return;
-  const alvo = ev.target.closest && ev.target.closest('.item[data-play]');
-  if (alvo) { ev.preventDefault(); alvo.click(); }
-});
-
 $('#q').oninput = ev => {
   const s = ev.target.value.trim().toLowerCase();
   if (!s || !catalog) { $('#qres').innerHTML = ''; return; }
@@ -1215,6 +1278,103 @@ $('#btInstalar').onclick = async () => {
     alert('Use o menu do navegador e escolha "Instalar aplicativo".');
   }
 };
+
+
+/* ================= MODO TV: foco e controle remoto =================
+   O webOS entrega as setas do controle como teclas normais, e o botão
+   Voltar como keyCode 461. Não existe cursor, então tudo é foco: sem uma
+   navegação espacial decente o app fica inutilizável na TV.          */
+const ehTV = /webOS|Web0S|SmartTV|NetCast|HbbTV|Tizen|AppleTV/i.test(navigator.userAgent)
+          || /[?&]tv=1/.test(location.search);
+if (ehTV) document.documentElement.classList.add('tv');
+
+function focaveis(){
+  const sel = '.screen.on button, .screen.on [tabindex="0"], .screen.on input,' +
+              ' header button, nav button';
+  return [].slice.call(document.querySelectorAll(sel))
+    .filter(e => e.offsetWidth > 0 && e.offsetHeight > 0 && !e.disabled);
+}
+
+/* Escolhe o vizinho na direção pedida: distância no eixo da seta, com o
+   desvio no outro eixo pesando o triplo. Simples e previsível. */
+function mover(direcao){
+  const lista = focaveis();
+  if (!lista.length) return;
+  const atual = document.activeElement;
+  if (!atual || lista.indexOf(atual) < 0) { lista[0].focus(); return; }
+  const a = atual.getBoundingClientRect();
+  const horizontal = (direcao === 'ArrowLeft' || direcao === 'ArrowRight');
+  let melhor = null, menorCusto = Infinity;
+  for (let i = 0; i < lista.length; i++) {
+    const el = lista[i];
+    if (el === atual) continue;
+    const b = el.getBoundingClientRect();
+    const dx = (b.left + b.width / 2) - (a.left + a.width / 2);
+    const dy = (b.top + b.height / 2) - (a.top + a.height / 2);
+    const vai = direcao === 'ArrowRight' ? dx > 10 :
+                direcao === 'ArrowLeft'  ? dx < -10 :
+                direcao === 'ArrowDown'  ? dy > 10 : dy < -10;
+    if (!vai) continue;
+    const principal  = horizontal ? Math.abs(dx) : Math.abs(dy);
+    const desvio     = horizontal ? Math.abs(dy) : Math.abs(dx);
+    const custo = principal + desvio * 3;
+    if (custo < menorCusto) { menorCusto = custo; melhor = el; }
+  }
+  if (melhor) {
+    melhor.focus();
+    if (melhor.scrollIntoView) melhor.scrollIntoView({ block:'nearest', inline:'center' });
+  }
+}
+
+function voltar(){
+  if ($('#player').classList.contains('on')) { fecharPlayer(); return true; }
+  const aberta = document.querySelector('.screen.on');
+  if (aberta && aberta.id !== 'inicio') { current = null; abrir('inicio'); focoInicial(); return true; }
+  return false;
+}
+
+function focoInicial(){
+  setTimeout(() => {
+    const l = focaveis();
+    const preferido = document.querySelector('.screen.on .play, .screen.on .bigplay, .screen.on .card');
+    (preferido || l[0] || document.body).focus();
+  }, 60);
+}
+
+document.addEventListener('keydown', ev => {
+  const noPlayer = $('#player').classList.contains('on');
+  const digitando = ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA');
+
+  if (ev.keyCode === 461 || ev.key === 'BrowserBack' || ev.key === 'Escape' ||
+      (ev.key === 'Backspace' && !digitando)) {
+    if (voltar()) ev.preventDefault();
+    return;
+  }
+  if (noPlayer) {
+    const v = $('#vid');
+    if (ev.key === 'ArrowRight') { v.currentTime = Math.min(v.duration || 0, v.currentTime + 10); ev.preventDefault(); }
+    else if (ev.key === 'ArrowLeft') { v.currentTime = Math.max(0, v.currentTime - 10); ev.preventDefault(); }
+    else if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'MediaPlayPause') {
+      if (v.paused) v.play(); else v.pause();
+      ev.preventDefault();
+    }
+    return;
+  }
+  if (digitando) return;
+  if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown' ||
+      ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+    ev.preventDefault(); mover(ev.key);
+  } else if (ev.key === 'Enter' && document.activeElement && document.activeElement.click) {
+    document.activeElement.click();
+  }
+});
+
+/* Na TV não há cursor: sempre deixa algo focado depois de cada tela. */
+if (ehTV) {
+  const abrirOriginal = abrir;
+  abrir = function(tab){ abrirOriginal(tab); focoInicial(); };
+  window.addEventListener('load', focoInicial);
+}
 
 /* ---------------- service worker ---------------- */
 if ('serviceWorker' in navigator) {

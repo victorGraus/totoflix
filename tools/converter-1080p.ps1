@@ -20,7 +20,12 @@ param(
   [switch]$AudioEstereo             # por padrão mantém 5.1
 )
 
-$ErrorActionPreference = "Stop"
+# NAO usar "Stop" aqui: o rclone escreve avisos (NOTICE) na saida de erro, e o
+# PowerShell 5.1 transforma isso em NativeCommandError e aborta o script.
+$ErrorActionPreference = "Continue"
+
+# Silencia os avisos do rclone; erros de verdade continuam aparecendo.
+$rcQ = @("--log-level","ERROR")
 
 function Exigir($cmd, $dica) {
   if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
@@ -35,7 +40,13 @@ Exigir "ffmpeg"  "winget install --id Gyan.FFmpeg --scope machine"
 Exigir "ffprobe" "vem junto com o ffmpeg"
 Exigir "rclone"  "winget install --id Rclone.Rclone --scope machine"
 
-$remotos = (rclone listremotes) -join " "
+$remotos = (rclone listremotes --ask-password=false 2>&1) -join " "
+if ($remotos -match "password") {
+  Write-Host "A configuracao do rclone esta protegida por senha." -ForegroundColor Red
+  Write-Host "  Apague e refaca:  Remove-Item \"$env:APPDATA\rclone\rclone.conf\" -Force" -ForegroundColor Yellow
+  Write-Host "  Depois:           rclone config create gdrive drive scope=drive" -ForegroundColor Yellow
+  exit 1
+}
 if ($remotos -notmatch "gdrive:") {
   Write-Host "FALTA: o remote 'gdrive' do rclone nao existe nesta maquina." -ForegroundColor Red
   Write-Host "  Rode:  rclone config" -ForegroundColor Yellow
@@ -65,7 +76,7 @@ $codecA = if ($AudioEstereo) { @("-c:a","aac","-ac","2","-b:a","192k") }
           else               { @("-c:a","aac","-b:a","384k") }
 
 Write-Host "`n== lendo a pasta de origem =="
-$arquivos = @(rclone lsf --drive-root-folder-id $PastaOrigemId "gdrive:" --include "*.mp4" --include "*.mkv" |
+$arquivos = @(rclone lsf @rcQ --drive-root-folder-id $PastaOrigemId "gdrive:" --include "*.mp4" --include "*.mkv" |
               ForEach-Object { $_.Trim() } | Where-Object { $_ } | Sort-Object)
 if ($Limite -gt 0) { $arquivos = $arquivos | Select-Object -First $Limite }
 Write-Host ("  " + $arquivos.Count + " arquivo(s) a processar")
@@ -77,11 +88,12 @@ foreach ($nome in $arquivos) {
   $saida   = Join-Path $Temp $nomeOut
   $entrada = Join-Path $Temp $nome
 
-  $existe = rclone lsf "$Destino/$nomeOut" 2>$null
+  $existe = $null
+  try { $existe = (rclone lsf @rcQ "$Destino/$nomeOut" 2>$null) } catch { $existe = $null }
   if ($existe) { Write-Host "`n-- ja no destino, pulando: $base"; $pulados++; continue }
 
   Write-Host "`n=== baixando: $nome"
-  rclone copy --drive-root-folder-id $PastaOrigemId "gdrive:$nome" $Temp --progress
+  rclone copy @rcQ --drive-root-folder-id $PastaOrigemId "gdrive:$nome" $Temp --progress
   if (-not (Test-Path $entrada)) { Write-Host "!!! download falhou: $nome" -ForegroundColor Red; $falhas++; continue }
 
   $trc = (& ffprobe -v error -select_streams v:0 -show_entries stream=color_transfer -of csv=p=0 $entrada)
@@ -97,12 +109,12 @@ foreach ($nome in $arquivos) {
     $srt = Join-Path $Temp "$base [1080p].pt.srt"
     & ffmpeg -nostdin -v error -y -i $entrada "-map" "0:s:m:language:por?" $srt 2>$null
     if ((Test-Path $srt) -and (Get-Item $srt).Length -gt 100) {
-      rclone copy $srt $Destino
+      rclone copy @rcQ $srt $Destino
       Remove-Item $srt -Force
     } elseif (Test-Path $srt) { Remove-Item $srt -Force }
 
     Write-Host "=== enviando para o Drive"
-    rclone copy $saida $Destino --progress
+    rclone copy @rcQ $saida $Destino --progress
     Remove-Item $entrada, $saida -Force
     $feitos++
   } else {

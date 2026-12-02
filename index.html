@@ -17,9 +17,13 @@
   --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+/* O corte horizontal e o freio do overscroll ficam SÓ no html.
+   No body eles faziam do body um container de rolagem sem rolagem própria,
+   e o overscroll-behavior proibia repassar a roda do mouse para a página:
+   resultado, a página não rolava no desktop. */
+html{overflow-x:hidden;overscroll-behavior-y:none}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);
-  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-  overflow-x:hidden;overscroll-behavior-y:none}
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 body{padding-bottom:calc(64px + var(--safe-b))}
 button,input,select{font:inherit;color:inherit}
 button{background:none;border:0;cursor:pointer}
@@ -53,13 +57,19 @@ h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
 .sub{font-size:12px;color:var(--dim);margin:0 14px 10px}
 
 /* faixas horizontais */
-.row{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;
+.row{display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;
+  overscroll-behavior-x:contain;scroll-snap-type:x proximity;
   padding:0 14px 6px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .row::-webkit-scrollbar{display:none}
 .row>*{scroll-snap-align:start;flex:0 0 auto}
 
 /* cartão de pôster */
-.card{width:118px;min-width:0}
+.card{width:118px;min-width:0;scroll-margin:14px}
+.card:focus-visible,.item:focus-visible,.chip:focus-visible,
+nav button:focus-visible,.iconbtn:focus-visible,.bigplay:focus-visible,
+.ghost:focus-visible,.play:focus-visible{
+  outline:3px solid var(--fg);outline-offset:2px;border-radius:10px}
+.item{scroll-margin:14px}
 @media(min-width:620px){
   .card{width:146px}
   .card .art{width:146px;height:219px}
@@ -258,9 +268,10 @@ h2.sec{font-size:15px;margin:18px 14px 8px;font-weight:700}
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v1.5.0';
+const VERSION = 'v1.6.0';
 const API = 'https://www.googleapis.com/drive/v3/files';
-const THUMB = id => 'https://drive.google.com/thumbnail?id=' + id + '&sz=w780';
+const THUMB = (id, larg) => 'https://drive.google.com/thumbnail?id=' + id +
+  '&sz=w' + (larg || 400);     // cartaz pequeno não precisa de 780px de largura
 const TMDBIMG = (tam, caminho) => 'https://image.tmdb.org/t/p/' + tam + caminho;
 const TMDBAPI = 'https://api.themoviedb.org/3/';
 const VIDEXT = ['mp4','m4v','mov','webm','mkv','avi','ts','m2ts','wmv','flv'];
@@ -551,16 +562,16 @@ function nomeExibido(t){ const m = meta[t.id]; return (m && m.ok && m.nome) ? m.
 function anoExibido(t){ const m = meta[t.id]; return (m && m.ok && m.ano) ? m.ano : t.ano; }
 
 /* Pôster: imagem que ele pôs na pasta → TMDB → quadro do vídeo. */
-function capaUrl(t){
-  if (t.arte) return THUMB(t.arte);
+function capaUrl(t, larg){
+  if (t.arte) return THUMB(t.arte, larg);
   const m = meta[t.id];
-  if (m && m.ok && m.poster) return TMDBIMG('w342', m.poster);
-  return t.arteVideo ? THUMB(t.arteVideo) : '';
+  if (m && m.ok && m.poster) return TMDBIMG((larg || 400) > 500 ? 'w780' : 'w342', m.poster);
+  return t.arteVideo ? THUMB(t.arteVideo, larg) : '';
 }
 function fundoUrl(t){
   const m = meta[t.id];
   if (m && m.ok && m.fundo) return TMDBIMG('w1280', m.fundo);
-  return capaUrl(t);
+  return capaUrl(t, 1280);
 }
 function duracaoTxt(min){
   if (!min) return '';
@@ -942,8 +953,8 @@ function abrirDetalhe(id){
       h += '<h2 class="sec" style="margin-left:0">' + esc(tp.nome) + '</h2>';
       h += tp.eps.map(e => {
         const pe = progress[e.id];
-        const th = e.arte ? THUMB(e.arte) : THUMB(e.id);
-        return '<div class="item" data-play="' + e.id + '">' +
+        const th = THUMB(e.arte || e.id, 320);
+        return '<div class="item" tabindex="0" role="button" data-play="' + e.id + '">' +
           '<div class="th"><img loading="lazy" decoding="async" alt="" src="' + th + '"></div>' +
           '<div class="tx"><b>' + esc(e.nome) + '</b><small>' +
             (e.temporada ? 'T' + e.temporada + 'E' + e.episodio + ' · ' : '') +
@@ -1091,6 +1102,12 @@ document.addEventListener('click', ev => {
     abrirDetalhe(current.id);
     desenhar();
   }
+});
+
+document.addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter' && ev.key !== ' ') return;
+  const alvo = ev.target.closest && ev.target.closest('.item[data-play]');
+  if (alvo) { ev.preventDefault(); alvo.click(); }
 });
 
 $('#q').oninput = ev => {

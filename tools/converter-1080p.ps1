@@ -13,7 +13,7 @@
 
 param(
   [string]$PastaOrigemId = "1W4T3hRY4i7sMicvShMXm6XPkzto3JLrq",
-  [string]$Destino       = "gdrive:TotoFlix/Séries/The Last of Us/Temporada 1",
+  [string]$Destino       = "gdrive:TotoFlix/Séries/The Last of Us",
   [string]$Temp          = "D:\conv-tmp",
   [int]   $Limite        = 0,       # 0 = todos
   [int]   $Altura        = 1080,
@@ -129,7 +129,10 @@ $codecA = if ($AudioEstereo) { @("-c:a","aac","-ac","2","-b:a","192k") }
           else               { @("-c:a","aac","-b:a","384k") }
 
 Write-Host "`n== lendo a pasta de origem =="
-$arquivos = @(rclone lsf @rcQ --drive-root-folder-id $PastaOrigemId "gdrive:" --include "*.mp4" --include "*.mkv" |
+# Exclui o que ja foi convertido: origem e destino podem ser a mesma pasta,
+# e sem isto o script tentaria converter o proprio resultado.
+$arquivos = @(rclone lsf @rcQ --drive-root-folder-id $PastaOrigemId "gdrive:" `
+                --include "*.mp4" --include "*.mkv" --exclude "*1080p*" |
               ForEach-Object { $_.Trim() } | Where-Object { $_ } | Sort-Object)
 if ($Limite -gt 0) { $arquivos = $arquivos | Select-Object -First $Limite }
 Write-Host ("  " + $arquivos.Count + " arquivo(s) a processar")

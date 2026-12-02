@@ -106,17 +106,24 @@ if (-not $BaixarAntes) {
 
 # Filtros. O tonemap so entra em arquivo HDR: sem ele a imagem sai acinzentada.
 $fSimples = "scale=-2:${Altura},format=yuv420p"
-$fTonemap = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709," +
-            "tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv," +
-            "scale=-2:${Altura},format=yuv420p"
+# A ordem importa muito: reduzir PRIMEIRO e mapear os tons depois faz o
+# trabalho pesado em 1080p em vez de 4K - quatro vezes menos pixels na CPU,
+# que e onde estava o gargalo. A diferenca visual e desprezivel.
+$fTonemap = "scale=-2:${Altura},zscale=t=linear:npl=100,format=gbrpf32le," +
+            "zscale=p=bt709,tonemap=hable:desat=0," +
+            "zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
 
+# Taxa alvo explicita: no AMF o modo por QP ignora o teto de taxa e gerava
+# 19 Mbps num 1080p - arquivo maior que o 4K de origem. 5 a 6 Mbps em H.264
+# 1080p ja e bem mais do que suficiente.
 $codecV = switch ($encoder) {
-  "h264_nvenc" { @("-c:v","h264_nvenc","-preset","p5","-rc","vbr","-cq","23",
-                   "-b:v","0","-maxrate","12M","-bufsize","24M") }
-  "h264_qsv"   { @("-c:v","h264_qsv","-global_quality","23","-maxrate","12M") }
+  "h264_nvenc" { @("-c:v","h264_nvenc","-preset","p5","-rc","vbr",
+                   "-b:v","5M","-maxrate","8M","-bufsize","16M") }
+  "h264_qsv"   { @("-c:v","h264_qsv","-b:v","5M","-maxrate","8M","-bufsize","16M") }
   "h264_amf"   { @("-c:v","h264_amf","-quality","balanced","-rc","vbr_peak",
-                   "-qp_i","23","-qp_p","25","-maxrate","12M") }
-  default      { @("-c:v","libx264","-preset","veryfast","-crf","22") }
+                   "-b:v","5M","-maxrate","8M","-bufsize","16M") }
+  default      { @("-c:v","libx264","-preset","veryfast","-crf","22",
+                   "-maxrate","8M","-bufsize","16M") }
 }
 $codecA = if ($AudioEstereo) { @("-c:a","aac","-ac","2","-b:a","192k") }
           else               { @("-c:a","aac","-b:a","384k") }

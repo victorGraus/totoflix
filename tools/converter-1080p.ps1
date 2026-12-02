@@ -153,7 +153,7 @@ Write-Host ("  " + $arquivos.Count + " arquivo(s) a processar")
 $feitos = 0; $pulados = 0; $falhas = 0
 foreach ($nome in $arquivos) {
   $base    = [IO.Path]::GetFileNameWithoutExtension($nome)
-  $nomeOut = "$base [1080p].mp4"
+  $nomeOut = "$base 1080p.mp4"
   $saida   = Join-Path $Temp $nomeOut
   $entrada = Join-Path $Temp $nome
 
@@ -179,7 +179,24 @@ foreach ($nome in $arquivos) {
     Write-Host "`n=== lendo pela rede: $nome"
   }
 
-  $trc = (& ffprobe -v error -select_streams v:0 -show_entries stream=color_transfer -of csv=p=0 $fonte)
+  # Decidir pelo conteudo, nao pelo nome: um arquivo ja convertido pode estar
+  # na pasta com o nome do original, e converter de novo so perde qualidade.
+  function Sonda($campo, $fluxo) {
+    $v = (& ffprobe -v error -select_streams $fluxo -show_entries "stream=$campo" -of csv=p=0 $fonte)
+    if ($v) { ($v -split "`n")[0].Trim() } else { "" }
+  }
+  $altura  = [int]((Sonda "height"   "v:0") -as [int])
+  $codecIn = Sonda "codec_name" "v:0"
+  $canais  = [int]((Sonda "channels" "a:0") -as [int])
+
+  if ($altura -gt 0 -and $altura -le $Altura -and $codecIn -eq "h264" -and $canais -gt 0 -and $canais -le 2) {
+    Write-Host "`n-- ja esta em ${altura}p h264 estereo, pulando: $base"
+    $pulados++
+    if (Test-Path -LiteralPath $entrada) { Remove-Item -LiteralPath $entrada -Force }
+    continue
+  }
+
+  $trc = Sonda "color_transfer" "v:0"
   $ehHdr = ($trc -eq "smpte2084" -or $trc -eq "arib-std-b67")
   $vf = if ($ehHdr -and $temZscale) { $fTonemap } else { $fSimples }
   Write-Host ("=== convertendo: $base   (HDR: " + $(if ($ehHdr) { "sim" } else { "nao" }) + ")")

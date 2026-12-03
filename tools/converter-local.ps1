@@ -177,6 +177,12 @@ foreach ($f in $arquivos) {
             else { $vf = if ($hdr -and $temZscale) { $fTonemap } else { $fSimples }; @("-vf",$vf) + $codecV }
   $parteA = if ($copiarAudio) { @("-c:a","copy") } else { $codecA }
 
+  if ([string]::IsNullOrWhiteSpace($saida) -or -not [IO.Path]::IsPathRooted($saida)) {
+    Linha "    !!! caminho de saida invalido: '$saida'" Red
+    Linha "        Temp='$Temp'  Palco='$Palco'  nomeOut='$nomeOut'" Red
+    $falhas++; continue
+  }
+
   # Uma lista so, montada de uma vez. Espalhar os argumentos em varias
   # variaveis com @ e quebrar a linha com crase ja custou uma execucao em que
   # o ffmpeg recebeu "0" como nome do arquivo de saida.

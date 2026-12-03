@@ -10,7 +10,7 @@
      · filme é arquivo grande e com pedidos Range — cache de vídeo aqui só
        atrapalharia o seek.
 */
-const VERSION = 'v2.3.1';
+const VERSION = 'v2.4.0';
 const CACHE = 'totoflix-' + VERSION;
 const CASCA = [
   './',

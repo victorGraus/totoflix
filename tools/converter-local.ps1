@@ -4,6 +4,7 @@
   [string]$Temp    = "C:\conv-tmp",
   [int]$Altura     = 1080,
   [string]$Idioma  = "por",                       # faixa de audio preferida
+  [int]$MinutosMin = 10,                          # ignora videos mais curtos que isto
   [switch]$Audio51                                # por padrao o audio sai em estereo
 )
 
@@ -116,9 +117,18 @@ foreach ($f in $arquivos) {
 
   Write-Host "`n=== $base" -ForegroundColor Cyan
 
-  $json = (& ffprobe -v error -print_format json -show_streams $f.FullName | Out-String)
+  $json = (& ffprobe -v error -print_format json -show_streams -show_format $f.FullName | Out-String)
   if (-not $json) { Linha "    !!! ffprobe nao leu o arquivo" Red; $falhas++; continue }
   try { $info = $json | ConvertFrom-Json } catch { Linha "    !!! ffprobe devolveu algo ilegivel" Red; $falhas++; continue }
+
+  # Lancamento costuma trazer junto um video curto de propaganda do grupo.
+  # Sem este piso ele sobe para o Drive e vira um titulo no app.
+  $dur = 0.0
+  if ($info.format -and $info.format.duration) { $dur = [double]$info.format.duration }
+  if ($dur -gt 0 -and $dur -lt ($MinutosMin * 60)) {
+    Linha ("    " + [math]::Round($dur/60,1) + " min - curto demais, ignorando (propaganda?)") DarkGray
+    $pulados++; continue
+  }
 
   $vs = @($info.streams | Where-Object { $_.codec_type -eq "video" -and $_.disposition.attached_pic -ne 1 })
   $as = @($info.streams | Where-Object { $_.codec_type -eq "audio" })

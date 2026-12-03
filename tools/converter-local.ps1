@@ -171,8 +171,12 @@ foreach ($f in $arquivos) {
   New-Item -ItemType Directory -Force -Path $Palco | Out-Null
   $saida = Join-Path $Palco $nomeOut
 
-  $mapas = @("-map", "0:" + $v.index)
-  if ($aEscolhida) { $mapas += @("-map", "0:" + $aEscolhida.index) }
+  # Os parenteses em volta da concatenacao nao sao decorativos: dentro de um
+  # array a virgula tem precedencia maior que o +, entao @("-map", "0:" + $i)
+  # vira ("-map","0:") + $i -- tres elementos, e o indice sobra solto no fim
+  # da linha de comando, onde o ffmpeg o toma como nome do arquivo de saida.
+  $mapas = @("-map", ("0:" + $v.index))
+  if ($aEscolhida) { $mapas += @("-map", ("0:" + $aEscolhida.index)) }
   $parteV = if ($copiarVideo) { @("-c:v","copy") }
             else { $vf = if ($hdr -and $temZscale) { $fTonemap } else { $fSimples }; @("-vf",$vf) + $codecV }
   $parteA = if ($copiarAudio) { @("-c:a","copy") } else { $codecA }

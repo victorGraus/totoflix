@@ -75,7 +75,7 @@ $codecV = switch ($encoder) {
 }
 $codecA = if ($Audio51) { @("-c:a","aac","-b:a","384k") } else { @("-c:a","aac","-ac","2","-b:a","192k") }
 
-New-Item -ItemType Directory -Force -Path $Temp | Out-Null
+if (-not (Test-Path -LiteralPath $Temp)) { New-Item -ItemType Directory -Force -Path $Temp | Out-Null }
 $Palco = Join-Path $Temp "_envio"      # pasta com um arquivo por vez, so para o upload
 
 # rclone trata [ ] { } * ? como curinga no caminho, e um nome de lancamento tem
@@ -178,11 +178,16 @@ foreach ($f in $arquivos) {
 
   # Legenda em texto do idioma pedido. Legenda de imagem (PGS, VobSub) nao vira
   # .srt, entao e ignorada.
-  $leg = $ss | Where-Object {
+  $legs = @($ss | Where-Object {
     $_.codec_name -match '^(subrip|ass|ssa|mov_text|webvtt)$' -and
     $_.tags -and $_.tags.language -and
     ($_.tags.language.ToLower() -eq $Idioma -or $_.tags.language.ToLower() -like "pt*")
-  } | Select-Object -First 1
+  })
+  # Muito lancamento traz duas legendas em portugues: a "forced", que so
+  # traduz as falas em outro idioma, e a completa. Pegar a primeira da lista
+  # costuma pegar a forced, que na pratica parece uma legenda quebrada.
+  $leg = $legs | Where-Object { -not ($_.disposition -and $_.disposition.forced -eq 1) } | Select-Object -First 1
+  if (-not $leg) { $leg = $legs | Select-Object -First 1 }
   if ($leg) {
     $srt = Join-Path $Palco "$base.pt.srt"
     & ffmpeg -nostdin -v error -y -i $f.FullName -map ("0:" + $leg.index) $srt 2>$null

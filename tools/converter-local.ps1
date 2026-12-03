@@ -1,7 +1,7 @@
 ﻿param(
   [Parameter(Mandatory=$true)][string]$Origem,    # pasta no disco (ex.: C:\Users\robot\Downloads\Dark ...)
   [Parameter(Mandatory=$true)][string]$Destino,   # pasta no Drive (ex.: gdrive:TotoFlix/Series/Dark/Temporada 2)
-  [string]$Temp    = "D:\conv-tmp",
+  [string]$Temp    = "C:\conv-tmp",
   [int]$Altura     = 1080,
   [string]$Idioma  = "por",                       # faixa de audio preferida
   [switch]$Audio51                                # por padrao o audio sai em estereo
@@ -75,6 +75,13 @@ $codecV = switch ($encoder) {
 }
 $codecA = if ($Audio51) { @("-c:a","aac","-b:a","384k") } else { @("-c:a","aac","-ac","2","-b:a","192k") }
 
+# A pasta de trabalho precisa existir e a unidade tambem: o servidor da sala
+# tem D:, esta maquina nao, e o ffmpeg so reclama de "No such file" bem depois.
+$unidade = [IO.Path]::GetPathRoot($Temp)
+if ($unidade -and -not (Test-Path -LiteralPath $unidade)) {
+  Linha "  unidade $unidade nao existe; usando C:\conv-tmp" Yellow
+  $Temp = "C:\conv-tmp"
+}
 if (-not (Test-Path -LiteralPath $Temp)) { New-Item -ItemType Directory -Force -Path $Temp | Out-Null }
 $Palco = Join-Path $Temp "_envio"      # pasta com um arquivo por vez, so para o upload
 

@@ -162,18 +162,9 @@ nav button:focus-visible,.iconbtn:focus-visible,.bigplay:focus-visible,
 #player video{width:100%;height:100%;background:#000}
 #player .close{position:absolute;top:calc(8px + var(--safe-t));left:8px;z-index:3;
   background:#000000a6;width:40px;height:40px;border-radius:50%;font-size:20px}
-/* Painel de faixas. O <select> de 12px no canto funcionava no mouse e era
-   impossivel no controle remoto: agora e uma lista grande, no meio da tela. */
-#player .painel{position:absolute;top:0;right:0;bottom:0;left:0;z-index:7;
-  display:flex;align-items:center;justify-content:center;background:#000000c0}
-#player .painel.hide{display:none}
-#player .painel .cx{width:92%;max-width:560px;max-height:78%;overflow:auto;
-  background:#14141c;border:1px solid var(--line);border-radius:14px;padding:18px}
-#player .painel h4{margin:0 0 14px;font-size:17px}
-#player .painel .op{display:block;width:100%;text-align:left;padding:13px 14px;
-  margin:0 0 8px;border-radius:10px;background:#1f1f2a;color:#fff;font-size:15px}
-#player .painel .op.on{background:var(--accent);font-weight:700}
-#player .painel .op:focus{outline:3px solid #fff;outline-offset:2px}
+#player .tracks{position:absolute;top:calc(8px + var(--safe-t));right:8px;z-index:3;
+  background:#000000a6;border-radius:9px;padding:6px 9px;font-size:12px;display:grid;gap:6px}
+#player select{background:#1b1b24;border:1px solid var(--line);border-radius:6px;padding:4px 6px;font-size:12px}
 
 /* ajustes / vazio */
 .field{padding:0 14px;margin:14px 0}
@@ -217,10 +208,6 @@ html.tv .diag{margin:0 5%;font-size:15px;line-height:1.6}
 #player .recusado .ghost{width:auto;padding:12px 32px;margin:0}
 html.tv .osd-t{font-size:30px}
 html.tv .osd-x,html.tv .osd-d{font-size:17px}
-html.tv .osd-d .chip{font-size:19px;padding:10px 20px}
-html.tv #player .painel .cx{max-width:760px;padding:26px}
-html.tv #player .painel h4{font-size:27px;margin-bottom:20px}
-html.tv #player .painel .op{font-size:24px;padding:19px 22px;margin-bottom:12px}
 html.tv #player .recusado h3{font-size:34px;margin-bottom:22px}
 html.tv #player .recusado{padding:6% 12%}
 html.tv #player .recusado p{font-size:21px;max-width:900px}
@@ -385,6 +372,7 @@ html.tv .card,html.tv .item{scroll-margin:120px}
 
 <div id="player">
   <button class="close" id="btFechar">✕</button>
+  <div class="tracks hide" id="trk"></div>
   <video id="vid" playsinline preload="metadata"></video>
   <div class="carregando hide" id="buf"><div class="spin"></div></div>
   <div class="osd hide" id="osd">
@@ -392,15 +380,9 @@ html.tv .card,html.tv .item{scroll-margin:120px}
     <div class="osd-b"><i id="osdBarra"></i></div>
     <div class="osd-x"><span id="osdAgora">0:00</span><span id="osdTotal">0:00</span></div>
     <div class="osd-d">
-      <button class="chip" id="btLegenda">Legenda</button>
-      <button class="chip hide" id="btAudio">Áudio</button>
+      <button class="chip" id="btLegenda">Legenda (L)</button>
+      <button class="chip" id="btAudio">Áudio (A)</button>
       <span style="margin-left:10px">◀ ▶ 10 s · OK pausa · Voltar sai</span>
-    </div>
-  </div>
-  <div class="painel hide" id="faixas">
-    <div class="cx">
-      <h4 id="faixasTit"></h4>
-      <div id="faixasOpts"></div>
     </div>
   </div>
   <div class="recusado hide" id="recusado">
@@ -430,7 +412,7 @@ html.tv .card,html.tv .item{scroll-margin:120px}
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v2.4.0';
+const VERSION = 'v2.3.1';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const THUMB = (id, larg) => 'https://drive.google.com/thumbnail?id=' + id +
   '&sz=w' + (larg || 400);     // cartaz pequeno não precisa de 780px de largura
@@ -1214,104 +1196,37 @@ async function legendasDe(ep){
   }
 }
 
-/* ---------- faixas de áudio e legenda ----------
-   Sem controles nativos no modo TV, e os nativos do navegador nem sequer
-   expõem troca de áudio. O painel abaixo lista as faixas em linhas grandes,
-   navegáveis pelas setas do controle. */
-const IDIOMAS = {
-  por:'Português', pt:'Português', bra:'Português',
-  eng:'Inglês',  en:'Inglês',
-  jpn:'Japonês', ja:'Japonês',
-  spa:'Espanhol', es:'Espanhol',
-  fra:'Francês', fre:'Francês', fr:'Francês',
-  deu:'Alemão',  ger:'Alemão',  de:'Alemão',
-  ita:'Italiano', it:'Italiano',
-  kor:'Coreano', ko:'Coreano',
-  zho:'Chinês',  zh:'Chinês'
-};
-function nomeFaixa(codigo, rotulo, i){
-  const c = String(codigo || '').toLowerCase();
-  const idioma = IDIOMAS[c] || IDIOMAS[c.split('-')[0]];
-  if (idioma && rotulo && rotulo.toLowerCase() !== c) return idioma + ' · ' + rotulo;
-  return idioma || rotulo || ('Faixa ' + (i + 1));
-}
-
-/* O chip de áudio só existe quando há o que escolher: alguns aparelhos nem
-   expõem audioTracks, e um botão que sempre responde "só tem uma faixa" é
-   ruído na tela. */
-function atualizaChips(){
-  const at = $('#vid').audioTracks;
-  $('#btAudio').classList.toggle('hide', !(at && at.length > 1));
-}
-
-let painelFaixas = null;
-
-function abrirFaixas(tipo){
+/* Sem os controles nativos (modo TV), legenda precisa de botão próprio. */
+function ciclarLegenda(){
   const v = $('#vid');
-  const opcoes = [];
-  if (tipo === 'audio') {
-    const at = v.audioTracks;
-    if (!at || at.length < 2) { toast('Este arquivo tem uma faixa de áudio só.', 2500); return; }
-    for (let i = 0; i < at.length; i++)
-      opcoes.push({ rotulo: nomeFaixa(at[i].language, at[i].label, i), ativa: at[i].enabled, i: i });
+  const faixas = v.textTracks;
+  if (!faixas || !faixas.length) { toast('Este título não tem legenda na pasta.', 2500); return; }
+  let atualIdx = -1;
+  for (let i = 0; i < faixas.length; i++) if (faixas[i].mode === 'showing') atualIdx = i;
+  for (let i = 0; i < faixas.length; i++) faixas[i].mode = 'disabled';
+  const prox = atualIdx + 1;
+  if (prox < faixas.length) {
+    faixas[prox].mode = 'showing';
+    toast('Legenda: ' + (faixas[prox].label || faixas[prox].language || ('faixa ' + (prox+1))), 2200);
   } else {
-    const tt = v.textTracks;
-    if (!tt || !tt.length) { toast('Este título não tem legenda na pasta.', 2500); return; }
-    let alguma = false;
-    for (let i = 0; i < tt.length; i++) {
-      const on = tt[i].mode === 'showing';
-      if (on) alguma = true;
-      opcoes.push({ rotulo: nomeFaixa(tt[i].language, tt[i].label, i), ativa: on, i: i });
-    }
-    opcoes.push({ rotulo: 'Desligada', ativa: !alguma, i: -1 });
+    toast('Legenda desligada', 1800);
   }
-
-  $('#faixasTit').textContent = tipo === 'audio' ? 'Áudio' : 'Legenda';
-  const caixa = $('#faixasOpts');
-  caixa.innerHTML = '';
-  let focar = null;
-  opcoes.forEach(o => {
-    const b = document.createElement('button');
-    b.className = 'op' + (o.ativa ? ' on' : '');
-    b.textContent = (o.ativa ? '✓  ' : '') + o.rotulo;
-    b.onclick = () => { aplicarFaixa(tipo, o.i, o.rotulo); fecharFaixas(); };
-    caixa.appendChild(b);
-    if (o.ativa) focar = b;
-  });
-  painelFaixas = tipo;
-  $('#faixas').classList.remove('hide');
-  clearTimeout(timerOsd);                       // o OSD não some por baixo do painel
-  setTimeout(() => (focar || caixa.firstChild || document.body).focus(), 30);
-}
-
-function aplicarFaixa(tipo, i, rotulo){
-  const v = $('#vid');
-  if (tipo === 'audio') {
-    const at = v.audioTracks;
-    for (let k = 0; k < at.length; k++) at[k].enabled = (k === i);
-    toast('Áudio: ' + rotulo, 2000);
-  } else {
-    const tt = v.textTracks;
-    for (let k = 0; k < tt.length; k++) tt[k].mode = 'disabled';
-    if (i >= 0) { tt[i].mode = 'showing'; toast('Legenda: ' + rotulo, 2000); }
-    else toast('Legenda desligada', 1800);
-  }
-}
-
-function fecharFaixas(){
-  painelFaixas = null;
-  $('#faixas').classList.add('hide');
   mostrarOsd();
 }
 
-/* Dentro do painel as setas navegam a lista; fora dele elas avançam o vídeo. */
-function moverNoPainel(passo){
-  const itens = [].slice.call($('#faixasOpts').children);
-  if (!itens.length) return;
-  let i = itens.indexOf(document.activeElement);
-  if (i < 0) i = 0; else i = Math.max(0, Math.min(itens.length - 1, i + passo));
-  itens[i].focus();
-  if (itens[i].scrollIntoView) itens[i].scrollIntoView({ block:'nearest' });
+function seletorDeAudio(){
+  const v = $('#vid'), box = $('#trk');
+  const at = v.audioTracks;
+  if (!at || at.length < 2) { box.classList.add('hide'); box.innerHTML=''; return; }
+  let o = '';
+  for (let i = 0; i < at.length; i++)
+    o += '<option value="' + i + '"' + (at[i].enabled ? ' selected' : '') + '>' +
+      esc(at[i].label || at[i].language || ('Áudio ' + (i+1))) + '</option>';
+  box.innerHTML = '<select id="selAudio">' + o + '</select>';
+  box.classList.remove('hide');
+  $('#selAudio').onchange = ev => {
+    for (let i = 0; i < at.length; i++) at[i].enabled = (i === +ev.target.value);
+  };
 }
 
 /* Episódio seguinte dentro do mesmo título, para emendar sozinho. */
@@ -1353,7 +1268,7 @@ function tocar(epId, doZero){
   const inicio = doZero ? 0 : (p ? p.t : 0);
   v.onloadedmetadata = () => {
     if (inicio > 5 && inicio < v.duration - 20) v.currentTime = inicio;
-    atualizaChips();
+    seletorDeAudio();
   };
   legendasDe(ep);
   $('#player').classList.add('on');
@@ -1390,7 +1305,6 @@ function fecharPlayer(){
   $('#buf').classList.add('hide');
   $('#recusado').classList.add('hide');
   $('#osd').classList.add('hide');
-  $('#faixas').classList.add('hide'); painelFaixas = null;
   $('#player').classList.remove('on');
   atual = null;
   desenhar();
@@ -1505,9 +1419,16 @@ $('#vid').addEventListener('ended', () => {
 });
 
 $('#btSairRecusado').onclick = fecharPlayer;
-$('#btLegenda').onclick = () => abrirFaixas('legenda');
-$('#btAudio').onclick = () => abrirFaixas('audio');
-$('#faixas').onclick = ev => { if (ev.target.id === 'faixas') fecharFaixas(); };
+$('#btLegenda').onclick = ciclarLegenda;
+$('#btAudio').onclick = () => {
+  const at = $('#vid').audioTracks;
+  if (!at || at.length < 2) { toast('Este arquivo tem uma faixa de áudio só.', 2500); return; }
+  let i = 0; for (let k = 0; k < at.length; k++) if (at[k].enabled) i = k;
+  const prox = (i + 1) % at.length;
+  for (let k = 0; k < at.length; k++) at[k].enabled = (k === prox);
+  toast('Áudio: ' + (at[prox].label || at[prox].language || ('faixa ' + (prox+1))), 2200);
+  mostrarOsd();
+};
 $('#vid').addEventListener('error', () => {
   if (!atual) return;
   const e = $('#vid').error, codigo = e ? e.code : 0;
@@ -1692,7 +1613,6 @@ function mover(direcao){
 }
 
 function voltar(){
-  if (painelFaixas) { fecharFaixas(); return true; }
   if ($('#player').classList.contains('on')) { fecharPlayer(); return true; }
   const aberta = document.querySelector('.screen.on');
   if (aberta && aberta.id !== 'inicio') { current = null; abrir('inicio'); focoInicial(); return true; }
@@ -1718,18 +1638,10 @@ document.addEventListener('keydown', ev => {
   }
   if (noPlayer) {
     const v = $('#vid');
-    if (painelFaixas) {
-      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { moverNoPainel(ev.key === 'ArrowDown' ? 1 : -1); ev.preventDefault(); }
-      else if (ev.key === 'Enter' || ev.key === ' ') {
-        if (document.activeElement && document.activeElement.click) document.activeElement.click();
-        ev.preventDefault();
-      }
-      return;
-    }
     if (ev.key === 'ArrowRight') { v.currentTime = Math.min(v.duration || 0, v.currentTime + 10); mostrarOsd(); ev.preventDefault(); }
     else if (ev.key === 'ArrowLeft') { v.currentTime = Math.max(0, v.currentTime - 10); mostrarOsd(); ev.preventDefault(); }
-    else if (ev.key === 'l' || ev.key === 'L') { abrirFaixas('legenda'); ev.preventDefault(); }
-    else if (ev.key === 'a' || ev.key === 'A') { abrirFaixas('audio'); ev.preventDefault(); }
+    else if (ev.key === 'l' || ev.key === 'L') { ciclarLegenda(); ev.preventDefault(); }
+    else if (ev.key === 'a' || ev.key === 'A') { $('#btAudio').click(); ev.preventDefault(); }
     else if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'MediaPlayPause') {
       if (v.paused) v.play(); else v.pause();
       mostrarOsd(); ev.preventDefault();

@@ -95,7 +95,10 @@ $script:envioOk = $false
 function Enviar($pastaLocal, $nome, $destino) {
   $lista = Join-Path $Temp "_envio.txt"
   [IO.File]::WriteAllText($lista, $nome + "`n", (New-Object Text.UTF8Encoding $false))
-  rclone copy @rcQ $pastaLocal $destino --files-from-raw $lista --progress --stats 10s | Out-Host
+  # Blocos de 8 MiB (o padrao) rendem mal contra o Drive. 64 MiB costuma
+  # multiplicar a velocidade; o custo e memoria, 64 MiB por transferencia.
+  rclone copy @rcQ $pastaLocal $destino --files-from-raw $lista `
+    --drive-chunk-size 64M --transfers 1 --progress --stats 10s | Out-Host
   $script:envioOk = ($LASTEXITCODE -eq 0)
   Remove-Item -LiteralPath $lista -Force -ErrorAction SilentlyContinue
 }

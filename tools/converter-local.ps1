@@ -160,9 +160,16 @@ foreach ($f in $arquivos) {
             else { $vf = if ($hdr -and $temZscale) { $fTonemap } else { $fSimples }; @("-vf",$vf) + $codecV }
   $parteA = if ($copiarAudio) { @("-c:a","copy") } else { $codecA }
 
+  # Uma lista so, montada de uma vez. Espalhar os argumentos em varias
+  # variaveis com @ e quebrar a linha com crase ja custou uma execucao em que
+  # o ffmpeg recebeu "0" como nome do arquivo de saida.
+  $cmd = @("-nostdin","-v","warning","-stats","-y","-i",$f.FullName) +
+         $mapas + $parteV + $parteA +
+         @("-movflags","+faststart",$saida)
+  Write-Host ("    ffmpeg " + ($cmd -join " ")) -ForegroundColor DarkGray
+
   $t0 = Get-Date
-  & ffmpeg -nostdin -v warning -stats -y -i $f.FullName @mapas @parteV @parteA `
-      -sn -dn -movflags +faststart $saida
+  & ffmpeg @cmd
 
   if (-not (Test-Path -LiteralPath $saida)) { Linha "    !!! conversao falhou" Red; $falhas++; continue }
   $mins = [math]::Round(((Get-Date) - $t0).TotalMinutes, 1)

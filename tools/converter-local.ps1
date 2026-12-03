@@ -88,13 +88,16 @@ $Palco = Join-Path $Temp "_envio"      # pasta com um arquivo por vez, so para o
 
 # rclone trata [ ] { } * ? como curinga no caminho, e um nome de lancamento tem
 # disso de sobra. --files-from-raw le o nome literal, sem interpretar nada.
+# Out-Host e o resultado em variavel de script, nao por return: tudo que uma
+# funcao do PowerShell escreve vira valor de retorno, entao o --progress do
+# rclone sumia da tela e o upload ficava mudo por minutos.
+$script:envioOk = $false
 function Enviar($pastaLocal, $nome, $destino) {
   $lista = Join-Path $Temp "_envio.txt"
   [IO.File]::WriteAllText($lista, $nome + "`n", (New-Object Text.UTF8Encoding $false))
-  rclone copy @rcQ $pastaLocal $destino --files-from-raw $lista --progress
-  $ok = ($LASTEXITCODE -eq 0)
+  rclone copy @rcQ $pastaLocal $destino --files-from-raw $lista --progress --stats 10s | Out-Host
+  $script:envioOk = ($LASTEXITCODE -eq 0)
   Remove-Item -LiteralPath $lista -Force -ErrorAction SilentlyContinue
-  return $ok
 }
 
 Write-Host "`n== lendo $Origem ==" -ForegroundColor Cyan
@@ -163,7 +166,8 @@ foreach ($f in $arquivos) {
   # Nada a mudar e ja em mp4: sobe o proprio arquivo, sem passar pelo ffmpeg.
   if ($copiarVideo -and $copiarAudio -and $as.Count -le 1 -and $f.Extension -ieq ".mp4") {
     Linha "    nada a converter - enviando o arquivo como esta" Green
-    if (Enviar $f.DirectoryName $f.Name $Destino) { $feitos++ } else { Linha "    !!! upload falhou" Red; $falhas++ }
+    Enviar $f.DirectoryName $f.Name $Destino
+    if ($script:envioOk) { $feitos++ } else { Linha "    !!! upload falhou" Red; $falhas++ }
     continue
   }
 
@@ -226,7 +230,8 @@ foreach ($f in $arquivos) {
   Write-Host "    enviando para o Drive"
   $tudoOk = $true
   foreach ($x in (Get-ChildItem -LiteralPath $Palco -File)) {
-    if (-not (Enviar $Palco $x.Name $Destino)) { $tudoOk = $false }
+    Enviar $Palco $x.Name $Destino
+    if (-not $script:envioOk) { $tudoOk = $false }
   }
   if ($tudoOk) { $feitos++ } else { Linha "    !!! upload falhou" Red; $falhas++ }
   Remove-Item -LiteralPath $Palco -Recurse -Force -ErrorAction SilentlyContinue

@@ -21,7 +21,7 @@ import io, json, os, tarfile, time
 AQUI    = os.path.dirname(os.path.abspath(__file__))
 RAIZ    = os.path.dirname(AQUI)
 APP_ID  = 'com.victorgraus.totoflix'
-VERSAO  = '1.8.0'
+VERSAO  = '1.9.0'
 TITULO  = 'TotoFlix'
 VENDOR  = 'victorGraus'
 BASE     = 'https://victorgraus.github.io/totoflix/?tv=1'
@@ -37,9 +37,41 @@ def _endereco():
         return BASE
     import base64
     cfg = json.load(open(caminho, encoding='utf-8'))
-    cru = json.dumps({k: cfg[k] for k in ('f', 'k', 't') if cfg.get(k)},
-                     separators=(',', ':'))
+    dados = {k: cfg[k] for k in ('f', 'k', 't') if cfg.get(k)}
+
+    # Jellyfin: o pacote leva o token que o servidor devolve, nunca a senha.
+    # Assim, se o .ipk vazar, dá para revogar o acesso pelo painel do
+    # Jellyfin em vez de trocar a senha da conta.
+    if cfg.get('ju'):
+        j = {'url': cfg['ju'].rstrip('/')}
+        if cfg.get('jt'):
+            j['token'] = cfg['jt']
+            j['uid']   = cfg.get('jid', '')
+            j['nome']  = cfg.get('jn', '')
+        elif cfg.get('jn') and cfg.get('jp'):
+            j.update(_entrar_jellyfin(j['url'], cfg['jn'], cfg['jp']))
+        if j.get('token'):
+            dados['j'] = j
+
+    cru = json.dumps(dados, separators=(',', ':'))
     return BASE + '#cfg=' + base64.b64encode(cru.encode('utf-8')).decode('ascii')
+
+
+def _entrar_jellyfin(url, usuario, senha):
+    """Faz o login uma vez, na hora de empacotar, e guarda só o token."""
+    import urllib.request
+    corpo = json.dumps({'Username': usuario, 'Pw': senha}).encode('utf-8')
+    req = urllib.request.Request(
+        url + '/Users/AuthenticateByName', data=corpo, method='POST',
+        headers={
+            'Content-Type': 'application/json',
+            'Authorization': ('MediaBrowser Client="TotoFlix", Device="TV", '
+                              'DeviceId="totoflix-tv", Version="1.0"')
+        })
+    with urllib.request.urlopen(req, timeout=20) as r:
+        d = json.load(r)
+    print('  Jellyfin: autenticado como', d['User']['Name'])
+    return {'token': d['AccessToken'], 'uid': d['User']['Id'], 'nome': d['User']['Name']}
 
 ENDERECO = None   # definido no main(), depois que AQUI existe
 SAIDA   = os.path.join(RAIZ, 'TotoFlix.ipk')

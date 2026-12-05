@@ -433,7 +433,7 @@ html.tv .card,html.tv .item{scroll-margin:120px}
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v2.5.0';
+const VERSION = 'v2.5.1';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const THUMB = (id, larg) => 'https://drive.google.com/thumbnail?id=' + id +
   '&sz=w' + (larg || 400);     // cartaz pequeno não precisa de 780px de largura
@@ -1954,6 +1954,16 @@ if ('serviceWorker' in navigator) {
     if (c.f) { FOLDER = String(c.f); store.setRaw(LS.folder, FOLDER); }
     if (c.k) { KEY    = String(c.k); store.setRaw(LS.key, KEY); }
     if (c.t) { TMDB   = String(c.t); store.setRaw(LS.tmdb, TMDB); }
+    // Servidor Jellyfin já conectado: vem o token, nunca a senha.
+    if (c.j && c.j.url && c.j.token) {
+      JF = { url: String(c.j.url).replace(/\/+$/, ''), token: String(c.j.token),
+             uid: String(c.j.uid || ''), nome: String(c.j.nome || '') };
+      store.set(LS.jf, JF);
+      const cu = $('#inJfUrl'), cn = $('#inJfUser');
+      if (cu) cu.value = JF.url;
+      if (cn) cn.value = JF.nome;
+      if (typeof pintarEstadoJf === 'function') pintarEstadoJf();
+    }
     const campoF = $('#inFolder'), campoK = $('#inKey'), campoT = $('#inTmdb');
     if (campoF) campoF.value = FOLDER;
     if (campoK) campoK.value = KEY;

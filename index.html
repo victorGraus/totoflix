@@ -433,7 +433,7 @@ html.tv .card,html.tv .item{scroll-margin:120px}
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v2.5.1';
+const VERSION = 'v2.5.2';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const THUMB = (id, larg) => 'https://drive.google.com/thumbnail?id=' + id +
   '&sz=w' + (larg || 400);     // cartaz pequeno não precisa de 780px de largura
@@ -479,6 +479,7 @@ let semSuporte = store.get(LS.sem,{});         // {epId:true} recusados POR ESTE
 const podeTocar = ep => !semSuporte[ep.id];
 let current = null;                            // título aberto no detalhe
 let JF = store.get(LS.jf, null);               // servidor Jellyfin, quando configurado
+let faltaSenhaJf = false;                      // veio endereço no pacote, falta a senha
 const usandoJf = () => !!(JF && JF.url && JF.token);
 
 /* ---------------- utilidades ---------------- */
@@ -1954,6 +1955,17 @@ if ('serviceWorker' in navigator) {
     if (c.f) { FOLDER = String(c.f); store.setRaw(LS.folder, FOLDER); }
     if (c.k) { KEY    = String(c.k); store.setRaw(LS.key, KEY); }
     if (c.t) { TMDB   = String(c.t); store.setRaw(LS.tmdb, TMDB); }
+    // Servidor Jellyfin só com endereço e usuário: deixa os campos prontos e
+    // abre os ajustes, para a pessoa digitar a senha uma vez no controle.
+    if (c.j && c.j.url && !c.j.token) {
+      const cu = $('#inJfUrl'), cn = $('#inJfUser');
+      if (cu) cu.value = String(c.j.url).replace(/\/+$/, '');
+      if (cn) cn.value = String(c.j.user || '');
+      if (!usandoJf()) {
+        faltaSenhaJf = true;
+        setTimeout(() => { const i = $('#inJfPass'); if (i) i.focus(); }, 300);
+      }
+    }
     // Servidor Jellyfin já conectado: vem o token, nunca a senha.
     if (c.j && c.j.url && c.j.token) {
       JF = { url: String(c.j.url).replace(/\/+$/, ''), token: String(c.j.token),
@@ -1975,7 +1987,10 @@ if ('serviceWorker' in navigator) {
 })();
 
 /* ---------------- início ---------------- */
-if (!usandoJf() && (!KEY || !FOLDER)) {
+if (faltaSenhaJf) {
+  abrir('cfg');
+  $('#inicio').innerHTML = '<div class="empty">Falta só a senha do Jellyfin.</div>';
+} else if (!usandoJf() && (!KEY || !FOLDER)) {
   abrir('cfg');
   $('#inicio').innerHTML = '<div class="empty">Configure o Jellyfin, ou o ID da pasta e a chave' +
                            ' do Drive, em ⚙.</div>';

@@ -50,8 +50,11 @@ def _endereco():
             j['nome']  = cfg.get('jn', '')
         elif cfg.get('jn') and cfg.get('jp'):
             j.update(_entrar_jellyfin(j['url'], cfg['jn'], cfg['jp']))
-        if j.get('token'):
-            dados['j'] = j
+        elif cfg.get('jn'):
+            # Sem senha no pacote: a TV abre com endereço e usuário prontos
+            # e pede só a senha, uma vez.
+            j['user'] = cfg['jn']
+        dados['j'] = j
 
     cru = json.dumps(dados, separators=(',', ':'))
     return BASE + '#cfg=' + base64.b64encode(cru.encode('utf-8')).decode('ascii')

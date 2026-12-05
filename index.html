@@ -337,6 +337,27 @@ html.tv .card,html.tv .item{scroll-margin:120px}
   <!-- AJUSTES -->
   <section class="screen" id="cfg">
     <h2 class="sec">Ajustes</h2>
+    <h3 class="sec" style="margin:0 0 4px">Jellyfin</h3>
+    <p class="note" style="margin:0 14px 10px">Com um servidor configurado, ele passa a ser a
+      fonte do catálogo e o Drive fica de lado. O vídeo vem convertido pelo servidor, então
+      não existe mais arquivo que o aparelho recuse.</p>
+    <div class="field">
+      <label>Endereço do servidor (precisa ser https quando o app abre em https)</label>
+      <input id="inJfUrl" placeholder="https://servidor.ts.net" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field">
+      <label>Usuário</label>
+      <input id="inJfUser" placeholder="robot" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field">
+      <label>Senha</label>
+      <input id="inJfPass" type="password" placeholder="" autocomplete="off">
+    </div>
+    <div class="field"><button class="btn" id="btJf">Conectar ao Jellyfin</button></div>
+    <div class="field"><button class="ghost" id="btJfSair">Desconectar e voltar ao Drive</button></div>
+    <p class="note" id="jfEstado" style="margin:0 14px 18px"></p>
+
+    <h3 class="sec" style="margin:0 0 4px">Google Drive</h3>
     <div class="field">
       <label>ID da pasta do Drive</label>
       <input id="inFolder" placeholder="1Gzn..." autocomplete="off" spellcheck="false">
@@ -412,7 +433,7 @@ html.tv .card,html.tv .item{scroll-margin:120px}
      TotoFlix/<Categoria>/<Série>/<Temporada>/ep.mp4    → série
      Vídeo solto em qualquer nível vira um título próprio.
    =================================================================== */
-const VERSION = 'v2.3.1';
+const VERSION = 'v2.5.0';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const THUMB = (id, larg) => 'https://drive.google.com/thumbnail?id=' + id +
   '&sz=w' + (larg || 400);     // cartaz pequeno não precisa de 780px de largura
@@ -435,7 +456,9 @@ const LS = {
   ordem: 'tf.ordem',
   sem:   'tf.semsuporte',
   tmdb:  'tf.tmdb',
-  meta:  'tf.meta'
+  meta:  'tf.meta',
+  jf:    'tf.jellyfin',      // {url, token, uid, nome}
+  jfdev: 'tf.jfdevice'
 };
 const store = {
   get(k,d){ try{ const v = localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } },
@@ -455,6 +478,8 @@ let ordem = store.raw(LS.ordem,'recentes');    // 'recentes' ou 'az'
 let semSuporte = store.get(LS.sem,{});         // {epId:true} recusados POR ESTE aparelho
 const podeTocar = ep => !semSuporte[ep.id];
 let current = null;                            // título aberto no detalhe
+let JF = store.get(LS.jf, null);               // servidor Jellyfin, quando configurado
+const usandoJf = () => !!(JF && JF.url && JF.token);
 
 /* ---------------- utilidades ---------------- */
 const $  = s => document.querySelector(s);
@@ -680,6 +705,7 @@ function montar(raiz){
 }
 
 async function sincronizar(silencioso){
+  if (usandoJf()) return sincronizarJellyfin(silencioso);
   if (!KEY || !FOLDER) { abrir('cfg'); return; }
   const alvo = $('#inicio');
   if (!silencioso) {
@@ -693,7 +719,7 @@ async function sincronizar(silencioso){
     catalog = montar(raiz);
     store.set(LS.cat, catalog);
     desenhar();
-    enfileirarMeta(catalog.titles);
+    if (!usandoJf()) enfileirarMeta(catalog.titles);
     if (!silencioso) toast(catalog.titles.length + ' títulos · ' + acc.pedidos + ' pedidos ao Drive');
   } catch (e) {
     console.error(e);
@@ -701,6 +727,154 @@ async function sincronizar(silencioso){
       esc(e.message) + '<br><br>Confira o ID da pasta, a chave e se a pasta está' +
       ' compartilhada como <b>qualquer pessoa com o link — Leitor</b>.</div>' +
       '<div class="field"><button class="btn" data-retentar="1">Tentar de novo</button></div>' +
+      '<div class="field"><button class="ghost" data-abrircfg="1">Abrir ajustes</button></div>';
+  }
+}
+
+/* ---------------- Jellyfin ----------------
+   Fonte alternativa ao Drive. A diferença que importa: o servidor
+   transcodifica na hora, então a gente pede explicitamente H.264 com áudio
+   estéreo e o aparelho nunca mais recusa um arquivo por causa de codec.
+   Capa, sinopse e numeração de episódio vêm prontas do servidor, então o
+   TMDB não é usado nesta fonte.                                          */
+
+function jfDevice(){
+  let d = store.raw(LS.jfdev, '');
+  if (!d) { d = 'totoflix-' + Math.random().toString(36).slice(2, 12); store.setRaw(LS.jfdev, d); }
+  return d;
+}
+function jfAutorizacao(token){
+  return 'MediaBrowser Client="TotoFlix", Device="' + (ehTV ? 'TV' : 'Navegador') +
+         '", DeviceId="' + jfDevice() + '", Version="' + VERSION.replace(/^v/,'') + '"' +
+         (token ? ', Token="' + token + '"' : '');
+}
+async function jfPedir(caminho){
+  const r = await fetch(JF.url + caminho, {
+    headers: { 'Authorization': jfAutorizacao(JF.token) }
+  });
+  if (r.status === 401) throw new Error('O servidor recusou o acesso. Entre de novo nos Ajustes.');
+  if (!r.ok) throw new Error('Jellyfin respondeu ' + r.status);
+  return r.json();
+}
+async function jfConectar(endereco, usuario, senha){
+  const url = endereco.trim().replace(/\/+$/, '');
+  const r = await fetch(url + '/Users/AuthenticateByName', {
+    method: 'POST',
+    headers: { 'Authorization': jfAutorizacao(''), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ Username: usuario, Pw: senha })
+  });
+  if (r.status === 401) throw new Error('Usuário ou senha não conferem.');
+  if (!r.ok) throw new Error('O servidor respondeu ' + r.status + '.');
+  const d = await r.json();
+  JF = { url: url, token: d.AccessToken, uid: d.User.Id, nome: d.User.Name };
+  store.set(LS.jf, JF);
+  return JF;
+}
+function jfImagem(id, tipo, larg){
+  if (!JF) return '';
+  return JF.url + '/Items/' + id + '/Images/' + tipo + '?maxWidth=' + (larg || 400) + '&quality=90';
+}
+const TICK = 10000000;                      // o Jellyfin conta o tempo em décimos de microssegundo
+
+/* Pede o vídeo já convertido. É aqui que mora a vantagem toda. */
+function jfStream(epId, inicioSeg){
+  const p = new URLSearchParams({
+    static: 'false', container: 'mp4',
+    videoCodec: 'h264', audioCodec: 'aac',
+    audioChannels: '2', maxAudioChannels: '2',
+    maxWidth: '1920', videoBitRate: String(ehTV ? 6000000 : 8000000),
+    audioBitRate: '192000',
+    deviceId: jfDevice(), api_key: JF.token
+  });
+  if (inicioSeg > 0) p.set('startTimeTicks', String(Math.round(inicioSeg * TICK)));
+  return JF.url + '/Videos/' + epId + '/stream.mp4?' + p.toString();
+}
+
+function jfEpisodio(item, nomeExib){
+  return {
+    id: item.Id, fonte: 'jf', arquivo: item.Name || nomeExib,
+    nome: nomeExib, temporada: item.ParentIndexNumber != null ? item.ParentIndexNumber : null,
+    episodio: item.IndexNumber != null ? item.IndexNumber : null,
+    dur: item.RunTimeTicks ? Math.round(item.RunTimeTicks / TICK) : 0,
+    legendas: [], criado: item.DateCreated || ''
+  };
+}
+function jfGuardaMeta(item, t){
+  meta[t.id] = {
+    ok: true, nome: item.Name, ano: item.ProductionYear || null,
+    sinopse: item.Overview || '',
+    dur: item.RunTimeTicks ? Math.round(item.RunTimeTicks / TICK / 60) : 0,
+    nota: item.CommunityRating ? Number(item.CommunityRating).toFixed(1) : null,
+    poster: null, fundo: null,
+    genero: (item.Genres && item.Genres[0]) || ''
+  };
+}
+
+async function sincronizarJellyfin(silencioso){
+  const alvo = $('#inicio');
+  if (!silencioso) {
+    const tijolos = '<div class="esq">' + '<i></i>'.repeat(8) + '</div>';
+    alvo.innerHTML = '<h2 class="sec">Lendo o Jellyfin…</h2>' + tijolos;
+  }
+  try {
+    const campos = 'Overview,ProductionYear,RunTimeTicks,Genres,CommunityRating,DateCreated';
+    const base = '/Items?userId=' + encodeURIComponent(JF.uid) +
+                 '&Recursive=true&SortBy=SortName&SortOrder=Ascending&Fields=' + campos;
+
+    const filmes = await jfPedir(base + '&IncludeItemTypes=Movie');
+    const series = await jfPedir(base + '&IncludeItemTypes=Series');
+    const titulos = [];
+
+    for (const f of (filmes.Items || [])) {
+      const ep = jfEpisodio(f, f.Name);
+      const t = {
+        id: f.Id, fonte: 'jf', pasta: f.Name, categoria: 'Filmes',
+        nome: f.Name, ano: f.ProductionYear || null, tipo: 'filme',
+        arte: null, arteVideo: null, temFundo: !!(f.BackdropImageTags && f.BackdropImageTags.length),
+        temporadas: null, eps: [ep], criado: f.DateCreated || ''
+      };
+      jfGuardaMeta(f, t);
+      titulos.push(t);
+    }
+
+    for (const sr of (series.Items || [])) {
+      const r = await jfPedir('/Shows/' + sr.Id + '/Episodes?userId=' +
+                              encodeURIComponent(JF.uid) + '&Fields=Overview,RunTimeTicks,DateCreated');
+      const itens = r.Items || [];
+      if (!itens.length) continue;
+      const eps = itens.map(e => {
+        const n = (e.ParentIndexNumber != null && e.IndexNumber != null)
+          ? 'T' + e.ParentIndexNumber + 'E' + e.IndexNumber + ' · ' + (e.Name || '')
+          : (e.Name || 'Episódio');
+        return jfEpisodio(e, n);
+      });
+      const por = {};
+      eps.forEach(e => { const k = e.temporada == null ? '?' : e.temporada;
+                         (por[k] = por[k] || []).push(e); });
+      const temps = Object.keys(por)
+        .sort((a, b) => (a === '?' ? 99 : +a) - (b === '?' ? 99 : +b))
+        .map(k => ({ nome: k === '?' ? 'Episódios' : 'Temporada ' + k,
+                     num: k === '?' ? null : +k, eps: por[k] }));
+      const t = {
+        id: sr.Id, fonte: 'jf', pasta: sr.Name, categoria: 'Séries',
+        nome: sr.Name, ano: sr.ProductionYear || null, tipo: 'serie',
+        arte: null, arteVideo: null, temFundo: !!(sr.BackdropImageTags && sr.BackdropImageTags.length),
+        temporadas: temps, eps: eps, criado: sr.DateCreated || ''
+      };
+      jfGuardaMeta(sr, t);
+      titulos.push(t);
+    }
+
+    catalog = { titles: titulos, builtAt: Date.now(), fonte: 'jf' };
+    store.set(LS.cat, catalog);
+    guardarMeta();
+    desenhar();
+    if (!silencioso) toast(titulos.length + ' títulos do Jellyfin');
+  } catch (e) {
+    console.error(e);
+    alvo.innerHTML = '<div class="empty">Não consegui ler o Jellyfin.<br><br>' +
+      esc(e.message) + '<br><br>Confira o endereço e se ele está acessível daqui.' +
+      ' Endereço <b>http://</b> não funciona quando o TotoFlix abre em https.</div>' +
       '<div class="field"><button class="ghost" data-abrircfg="1">Abrir ajustes</button></div>';
   }
 }
@@ -719,12 +893,15 @@ function anoExibido(t){ const m = meta[t.id]; return (m && m.ok && m.ano) ? m.an
 
 /* Pôster: imagem que ele pôs na pasta → TMDB → quadro do vídeo. */
 function capaUrl(t, larg){
+  if (t.fonte === 'jf') return jfImagem(t.id, 'Primary', larg);
   if (t.arte) return THUMB(t.arte, larg);
   const m = meta[t.id];
   if (m && m.ok && m.poster) return TMDBIMG((larg || 400) > 500 ? 'w780' : 'w342', m.poster);
   return t.arteVideo ? THUMB(t.arteVideo, larg) : '';
 }
 function fundoUrl(t){
+  if (t.fonte === 'jf') return t.temFundo ? jfImagem(t.id, 'Backdrop', 1280)
+                                          : jfImagem(t.id, 'Primary', 1280);
   const m = meta[t.id];
   if (m && m.ok && m.fundo) return TMDBIMG('w1280', m.fundo);
   return capaUrl(t, 1280);
@@ -1263,18 +1440,54 @@ function tocar(epId, doZero){
   $('#buf').classList.remove('hide');
   $('#osdTitulo').textContent = nomeExibido(t) +
     (t.tipo === 'serie' ? ' · ' + ep.nome : '');
-  v.src = API + '/' + ep.id + '?alt=media&key=' + encodeURIComponent(KEY);
   const p = progress[ep.id];
   const inicio = doZero ? 0 : (p ? p.t : 0);
-  v.onloadedmetadata = () => {
-    if (inicio > 5 && inicio < v.duration - 20) v.currentTime = inicio;
-    seletorDeAudio();
-  };
-  legendasDe(ep);
+
+  if (ep.fonte === 'jf') {
+    // O servidor converte a partir do ponto pedido, então o vídeo que chega
+    // já começa ali: o tempo do <video> é relativo, e jfBase guarda o resto.
+    jfBase = inicio > 5 ? inicio : 0;
+    jfTotal = ep.dur || 0;
+    v.src = jfStream(ep.id, jfBase);
+    v.onloadedmetadata = () => {};
+    [...v.querySelectorAll('track')].forEach(t => t.remove());
+  } else {
+    jfBase = 0; jfTotal = 0;
+    v.src = API + '/' + ep.id + '?alt=media&key=' + encodeURIComponent(KEY);
+    v.onloadedmetadata = () => {
+      if (inicio > 5 && inicio < v.duration - 20) v.currentTime = inicio;
+      seletorDeAudio();
+    };
+    legendasDe(ep);
+  }
   $('#player').classList.add('on');
   telaCheia(true);
   mostrarOsd();
   v.play().catch(()=>{ /* iOS pode exigir toque no play */ });
+}
+
+/* Com o Jellyfin o vídeo chega já cortado no ponto pedido, então o tempo do
+   <video> começa do zero a cada salto. jfBase guarda o deslocamento e jfTotal
+   a duração real, para a barra e o relógio mostrarem o filme inteiro.     */
+let jfBase = 0, jfTotal = 0;
+const tempoAtual = () => jfBase + ($('#vid').currentTime || 0);
+const tempoTotal = () => jfTotal || $('#vid').duration || 0;
+
+/* Saltar no stream convertido é pedir o vídeo de novo a partir de outro
+   ponto — não dá para arrastar o que o servidor ainda não gerou. */
+let timerSalto = null;
+function jfSaltar(segundos){
+  if (!atual || atual.ep.fonte !== 'jf') return;
+  const total = tempoTotal();
+  jfBase = Math.max(0, Math.min(total - 5, tempoAtual() + segundos));
+  mostrarOsd();
+  clearTimeout(timerSalto);
+  timerSalto = setTimeout(() => {           // espera os toques pararem
+    const v = $('#vid');
+    $('#buf').classList.remove('hide');
+    v.src = jfStream(atual.ep.id, jfBase);
+    v.play().catch(()=>{});
+  }, 600);
 }
 
 /* OSD: aparece ao mexer e some sozinho, como em qualquer player de TV. */
@@ -1285,11 +1498,11 @@ function mostrarOsd(){
   timerOsd = setTimeout(() => $('#osd').classList.add('hide'), 3500);
 }
 function atualizaOsd(){
-  const v = $('#vid');
-  if (!v.duration) return;
-  $('#osdBarra').style.width = (v.currentTime / v.duration * 100).toFixed(2) + '%';
-  $('#osdAgora').textContent = relogio(v.currentTime);
-  $('#osdTotal').textContent = relogio(v.duration);
+  const total = tempoTotal();
+  if (!total) return;
+  $('#osdBarra').style.width = (tempoAtual() / total * 100).toFixed(2) + '%';
+  $('#osdAgora').textContent = relogio(tempoAtual());
+  $('#osdTotal').textContent = relogio(total);
 }
 function relogio(s){
   s = Math.max(0, Math.floor(s || 0));
@@ -1299,7 +1512,7 @@ function relogio(s){
 
 function fecharPlayer(){
   const v = $('#vid');
-  if (atual) salvarProgresso(atual.ep.id, v.currentTime, v.duration);
+  if (atual) salvarProgresso(atual.ep.id, tempoAtual(), tempoTotal());
   v.pause(); v.removeAttribute('src'); v.load();
   telaCheia(false);
   $('#buf').classList.add('hide');
@@ -1395,7 +1608,7 @@ $('#vid').addEventListener('timeupdate', () => {
   if (!atual || !v.duration) return;
   if (Math.abs(v.currentTime - salvo) > 5) {
     salvo = v.currentTime;
-    salvarProgresso(atual.ep.id, v.currentTime, v.duration);
+    salvarProgresso(atual.ep.id, tempoAtual(), tempoTotal());
   }
 });
 ['waiting','seeking','loadstart'].forEach(ev =>
@@ -1454,11 +1667,56 @@ $('#vid').addEventListener('error', () => {
 });
 document.addEventListener('visibilitychange', () => {
   const v = $('#vid');
-  if (document.hidden && atual) salvarProgresso(atual.ep.id, v.currentTime, v.duration);
+  if (document.hidden && atual) salvarProgresso(atual.ep.id, tempoAtual(), tempoTotal());
 });
 
 /* ---------------- ajustes ---------------- */
 $('#ver').textContent = VERSION;
+$('#inJfUrl').value  = JF ? JF.url : '';
+$('#inJfUser').value = JF ? (JF.nome || '') : '';
+function pintarEstadoJf(){
+  $('#jfEstado').textContent = usandoJf()
+    ? 'Conectado como ' + (JF.nome || '?') + ' · a fonte do catálogo é o Jellyfin.'
+    : 'Sem servidor: o catálogo vem do Drive.';
+}
+pintarEstadoJf();
+
+$('#btJf').onclick = async () => {
+  const url = $('#inJfUrl').value.trim();
+  const usr = $('#inJfUser').value.trim();
+  const pwd = $('#inJfPass').value;
+  if (!url || !usr) { toast('Preencha endereço e usuário.', 2600); return; }
+  if (location.protocol === 'https:' && /^http:/i.test(url)) {
+    toast('O app está em https e o endereço é http — o navegador vai bloquear.', 5200);
+    return;
+  }
+  $('#btJf').textContent = 'Conectando…';
+  try {
+    await jfConectar(url, usr, pwd);
+    $('#inJfPass').value = '';          // a senha não fica guardada: só o token
+    localStorage.removeItem(LS.cat);
+    catalog = null; meta = {};
+    pintarEstadoJf();
+    toast('Conectado ao Jellyfin.');
+    abrir('inicio');
+    sincronizar(false);
+  } catch (e) {
+    toast(e.message, 5200);
+  } finally {
+    $('#btJf').textContent = 'Conectar ao Jellyfin';
+  }
+};
+$('#btJfSair').onclick = () => {
+  JF = null;
+  localStorage.removeItem(LS.jf);
+  localStorage.removeItem(LS.cat);
+  localStorage.removeItem(LS.meta);
+  catalog = null; meta = {};
+  pintarEstadoJf();
+  toast('Desconectado. O catálogo volta a vir do Drive.');
+  desenhar();
+};
+
 $('#inFolder').value = FOLDER;
 $('#inKey').value = KEY;
 $('#inTmdb').value = TMDB;
@@ -1638,8 +1896,17 @@ document.addEventListener('keydown', ev => {
   }
   if (noPlayer) {
     const v = $('#vid');
-    if (ev.key === 'ArrowRight') { v.currentTime = Math.min(v.duration || 0, v.currentTime + 10); mostrarOsd(); ev.preventDefault(); }
-    else if (ev.key === 'ArrowLeft') { v.currentTime = Math.max(0, v.currentTime - 10); mostrarOsd(); ev.preventDefault(); }
+    const noJf = atual && atual.ep.fonte === 'jf';
+    if (ev.key === 'ArrowRight') {
+      if (noJf) jfSaltar(10);
+      else { v.currentTime = Math.min(v.duration || 0, v.currentTime + 10); mostrarOsd(); }
+      ev.preventDefault();
+    }
+    else if (ev.key === 'ArrowLeft') {
+      if (noJf) jfSaltar(-10);
+      else { v.currentTime = Math.max(0, v.currentTime - 10); mostrarOsd(); }
+      ev.preventDefault();
+    }
     else if (ev.key === 'l' || ev.key === 'L') { ciclarLegenda(); ev.preventDefault(); }
     else if (ev.key === 'a' || ev.key === 'A') { $('#btAudio').click(); ev.preventDefault(); }
     else if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'MediaPlayPause') {
@@ -1698,14 +1965,15 @@ if ('serviceWorker' in navigator) {
 })();
 
 /* ---------------- início ---------------- */
-if (!KEY || !FOLDER) {
+if (!usandoJf() && (!KEY || !FOLDER)) {
   abrir('cfg');
-  $('#inicio').innerHTML = '<div class="empty">Preencha o ID da pasta e a chave da API em ⚙.</div>';
+  $('#inicio').innerHTML = '<div class="empty">Configure o Jellyfin, ou o ID da pasta e a chave' +
+                           ' do Drive, em ⚙.</div>';
 } else if (catalog) {
   desenhar();
   const ultima = store.raw(LS.aba,'inicio');
   if (['inicio','filmes','series','generos'].indexOf(ultima) >= 0 && ultima !== 'inicio') abrir(ultima);
-  enfileirarMeta(catalog.titles);
+  if (!usandoJf()) enfileirarMeta(catalog.titles);
   sincronizar(true);          // atualiza em segundo plano
 } else {
   sincronizar(false);
